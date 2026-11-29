@@ -4,6 +4,11 @@ All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.
 
+## 0.6.0 (Open a recipe on the Smart)
+
+- Pair Home Assistant with a Smart by scanning its current QR code in the integration's Configure dialog.
+- Request an existing catalogue recipe with `monsieur_cuisine.open_recipe_on_smart` and confirm on the appliance. The Recipe request sensor reports the matching response or a timeout.
+
 ## 0.5.2 (Sign-in confirmation)
 
 - Show the Home Assistant sign-in result in the language selected for the Lidl account, including when the browser prefers a different language.

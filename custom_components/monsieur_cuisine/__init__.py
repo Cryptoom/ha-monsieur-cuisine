@@ -6,14 +6,17 @@ from __future__ import annotations
 
 import logging
 
+import aiohttp
 import voluptuous as vol
 
+from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.const import ATTR_DEVICE_ID, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.helpers.typing import ConfigType
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
@@ -27,11 +30,14 @@ from .const import (
     LEGACY_REGION,
     CONF_COMPANION_APP_ID,
     CONF_JWT,
+    CONF_SMART_PAIRINGS,
     CONF_USER_ID,
     DATA_ACCOUNT,
     DATA_LIVE,
     DOMAIN,
     EVENT_RECIPE_SENT,
+    LIVE_MODEL,
+    SERVICE_OPEN_RECIPE,
     SERVICE_SEND_RECIPE,
 )
 from .migration import CURRENT_VERSION, migrate_data
@@ -52,6 +58,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Einmalige Einrichtung: Empfangs-Adresse und Anmelde-Hilfsseite."""
     hass.data.setdefault(DOMAIN, {})
     ensure_views(hass)
+    from .smart_setup import register_pairing_panel
+    await register_pairing_panel(hass)
     return True
 
 SEND_SCHEMA = vol.Schema(
@@ -63,6 +71,12 @@ SEND_SCHEMA = vol.Schema(
         vol.Optional(ATTR_DRY_RUN, default=False): cv.boolean,
     }
 )
+
+OPEN_SCHEMA = vol.Schema({
+    vol.Required(ATTR_RECIPE_ID): vol.All(vol.Coerce(int), vol.Range(min=1)),
+    vol.Optional(ATTR_DEVICE_ID): cv.string,
+    vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+})
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -135,20 +149,85 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return ok
 
 
+def _loaded_account(hass, requested_id):
+    runtime = hass.data.get(DOMAIN, {})
+    entries = [entry for entry in hass.config_entries.async_entries(DOMAIN)
+               if entry.entry_id in runtime and requested_id in (None, entry.entry_id)]
+    if not entries:
+        raise HomeAssistantError("No matching Monsieur Cuisine account is loaded")
+    if len(entries) > 1:
+        raise HomeAssistantError("Select the Monsieur Cuisine account using config_entry_id")
+    return entries[0], runtime[entries[0].entry_id]
+
+
+async def _open_recipe(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    entry, account = _loaded_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    devices = account["coordinator"].data["devices"]
+    eligible = [did for did, device in devices.items() if device.get("modelName") == LIVE_MODEL]
+    selected = call.data.get(ATTR_DEVICE_ID)
+    if selected is not None:
+        device_entry = dr.async_get(hass).async_get(selected)
+        eligible = [did for did in eligible if device_entry is not None
+                    and (DOMAIN, did) in device_entry.identifiers]
+    if len(eligible) != 1:
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="select_smart")
+    device_id = eligible[0]
+    if call.context.user_id is not None:
+        user = await hass.auth.async_get_user(call.context.user_id)
+        if user is None:
+            raise Unauthorized(context=call.context)
+        if not user.is_admin:
+            device_entry = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, device_id)})
+            if not device_entry or not any(
+                item.config_entry_id == entry.entry_id and user.permissions.check_entity(item.entity_id, POLICY_CONTROL)
+                for item in er.async_entries_for_device(er.async_get(hass), device_entry.id)
+            ):
+                raise Unauthorized(context=call.context)
+    pairing = entry.data.get(CONF_SMART_PAIRINGS, {}).get(device_id, {})
+    if not pairing.get("token") or pairing.get("companion_id") != entry.data[CONF_COMPANION_APP_ID]:
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="pair_first")
+
+    client = account["client"]
+    rid = call.data[ATTR_RECIPE_ID]
+    try:
+        recipe = await client.get_recipe(rid)
+        title = recipe.get("name") or recipe.get("title")
+        if str(recipe.get("id")) != str(rid) or not isinstance(title, str) or not title.strip():
+            raise ValueError
+    except (McApiError, aiohttp.ClientError, TimeoutError, ValueError, KeyError, AttributeError):
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="catalogue_unavailable") from None
+    requests = account[DATA_LIVE].recipe_requests
+    if (hass.data.get(DOMAIN, {}).get(entry.entry_id) is not account
+            or entry.data.get(CONF_SMART_PAIRINGS, {}).get(device_id) != pairing):
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="pair_first")
+    try:
+        request = requests.begin(device_id, rid, title)
+    except ValueError:
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="await_existing") from None
+    try:
+        await client.open_recipe(device_id, pairing["token"], rid, title)
+    except McApiError:
+        requests.update(device_id, "request_failed", request)
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="open_rejected") from None
+    except (aiohttp.ClientError, TimeoutError, ValueError, UnicodeError):
+        requests.update(device_id, "delivery_unknown", request)
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="delivery_unknown") from None
+    return {"recipe_id": rid, "title": title, "status": request.status}
+
+
 def _register_services(hass: HomeAssistant) -> None:
+    if not hass.services.has_service(DOMAIN, SERVICE_OPEN_RECIPE):
+        async def open_recipe(call: ServiceCall) -> ServiceResponse:
+            return await _open_recipe(hass, call)
+
+        hass.services.async_register(DOMAIN, SERVICE_OPEN_RECIPE, open_recipe, schema=OPEN_SCHEMA,
+                                     supports_response=SupportsResponse.OPTIONAL)
+
     if hass.services.has_service(DOMAIN, SERVICE_SEND_RECIPE):
         return
 
     async def send_recipe(call: ServiceCall) -> ServiceResponse:
-        requested_id = call.data.get(ATTR_CONFIG_ENTRY_ID)
-        runtime = hass.data.get(DOMAIN, {})
-        entries = [runtime[entry.entry_id] for entry in hass.config_entries.async_entries(DOMAIN)
-                   if entry.entry_id in runtime and requested_id in (None, entry.entry_id)]
-        if not entries:
-            raise HomeAssistantError("No matching Monsieur Cuisine account is loaded")
-        if len(entries) > 1:
-            raise HomeAssistantError("Select the Monsieur Cuisine account using config_entry_id")
-        account = entries[0]
+        _, account = _loaded_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
         client: McClient = account["client"]
 
         if url := call.data.get(ATTR_URL):

@@ -4,8 +4,8 @@
 
 > **Inoffiziell.** Keine Verbindung zu Lidl, SilverCrest oder Tecpal. Die
 > Integration nutzt die undokumentierte Cloud-Schnittstelle der Monsieur-Cuisine-App.
-> Sie **liest** Status- und Kontodaten und **schreibt Rezepte nur ins eigene
-> Konto** – sie sendet **keine** Steuerbefehle ans Gerät.
+> Sie liest Status- und Kontodaten und importiert Rezepte ins eigene Konto.
+> Ein über seinen QR-Code gekoppelter Smart kann ein Katalogrezept zur Bestätigung anzeigen.
 
 Diese Seite beschreibt, wie die Integration arbeitet. Für die Einrichtung
 siehe [`EINRICHTUNG.md`](EINRICHTUNG.md), für die Versionsunterschiede
@@ -110,8 +110,8 @@ Hochladen des Bildes ist derzeit über die Website nötig.
 
 ## Was die Integration NICHT tut
 
-- Sie **sendet keine Steuerbefehle** ans Gerät (kein Starten, Stoppen,
-  Temperatur-Setzen). Sie liest nur den Status.
+- Beim Öffnen eines Rezepts bestätigt der Nutzer die Aufforderung am Smart.
+  Die Kochführung, Motor und Heizung werden am Gerät bedient.
 - Sie umgeht **kein Captcha** und speichert keine Zugangsdaten im Klartext in
   Protokollen.
 - Sie spricht **nur das eigene Konto** an, mit schonenden Abständen.

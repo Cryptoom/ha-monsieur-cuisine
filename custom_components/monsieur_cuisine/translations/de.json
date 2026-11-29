@@ -83,6 +83,18 @@
       },
       "own_recipes": {
         "name": "Eigene Rezepte"
+      },
+      "recipe_request": {
+        "name": "Rezeptanfrage",
+        "state": {
+          "idle": "Noch keine Anfrage",
+          "awaiting_confirmation": "Bitte am Smart bestätigen",
+          "accepted": "Am Smart angenommen",
+          "declined": "Am Smart abgelehnt",
+          "no_reply": "Keine zuordenbare Rückmeldung",
+          "request_failed": "Anfrage abgelehnt",
+          "delivery_unknown": "Zustellung ungewiss"
+        }
       }
     },
     "todo": {
@@ -122,6 +134,63 @@
           "description": "Bei mehreren geladenen Konten erforderlich."
         }
       }
+    },
+    "open_recipe_on_smart": {
+      "name": "Auf dem Smart öffnen",
+      "description": "Fordert die Anzeige eines Katalogrezepts an. Bestätige am Smart, solange der Dialog sichtbar ist.",
+      "fields": {
+        "recipe_id": {
+          "name": "Katalogrezept-ID",
+          "description": "Die ID des vorhandenen Monsieur-Cuisine-Rezepts."
+        },
+        "device_id": {
+          "name": "Monsieur Cuisine Smart",
+          "description": "Wähle das Gerät, wenn mehrere Smart im Konto sind."
+        },
+        "config_entry_id": {
+          "name": "Monsieur-Cuisine-Konto",
+          "description": "Bei mehreren geladenen Konten erforderlich."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Monsieur Cuisine Smart koppeln",
+        "description": "Öffne am Smart **Einstellungen → Verbindungen**. [QR-Code mit dem Handy scannen]({scan_link}). Wenn du den QR-Text bereits kopiert hast, kannst du ihn unten einfügen.",
+        "data": {
+          "smart_pairing_qr": "Text des aktuellen QR-Codes"
+        }
+      }
+    },
+    "error": {
+      "invalid_qr": "Der Code ist unlesbar. Scanne den aktuellen Code auf dem Smart.",
+      "pair_rejected": "Der Dienst hat die Kopplung abgelehnt. Prüfe das Lidl-Konto und scanne einen frischen Code.",
+      "pair_unconfirmed": "Die Kopplung konnte nicht bestätigt werden. Prüfe das Gerät und das gewählte Konto."
+    },
+    "abort": {
+      "account_unavailable": "Das Konto wurde neu geladen oder ist offline. Öffne die Einrichtung erneut."
+    }
+  },
+  "exceptions": {
+    "select_smart": {
+      "message": "Wähle einen Monsieur Cuisine Smart in diesem Konto."
+    },
+    "pair_first": {
+      "message": "Kopple diesen Smart unter Einstellungen → Geräte & Dienste → Monsieur Cuisine → Konfigurieren."
+    },
+    "catalogue_unavailable": {
+      "message": "Das Katalogrezept konnte nicht gelesen werden."
+    },
+    "await_existing": {
+      "message": "Eine Rezeptanfrage wartet bereits auf Bestätigung am Smart."
+    },
+    "open_rejected": {
+      "message": "Der Dienst hat die Rezeptanfrage abgelehnt. Prüfe die Gerätekopplung."
+    },
+    "delivery_unknown": {
+      "message": "Die Zustellung ist ungewiss. Prüfe die Anzeige am Smart."
     }
   }
 }

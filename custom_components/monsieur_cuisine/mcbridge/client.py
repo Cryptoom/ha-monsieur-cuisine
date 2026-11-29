@@ -18,10 +18,13 @@ from typing import Any, Awaitable, Callable
 
 import aiohttp
 
+from .smart import open_recipe_request, pairing_request
+
 API_BASE = "https://mc-api.tecpal.com"
 CLIENT_ID = "monsieurcuisineappcompanionclient"
 USER_AGENT = "ha-monsieur-cuisine (inoffiziell)"
 MIN_INTERVAL_S = 1.0
+_DEVICE_COMMAND_PATH = "iot/v1/sendCommand"
 
 
 class McApiError(Exception):
@@ -120,7 +123,8 @@ class McClient:
         self._last_call = 0.0
 
     async def _request(self, method: str, path: str, *, params: dict | None = None,
-                       json: Any = None, retry_auth: bool = True) -> Any:
+                       json: Any = None, retry_auth: bool = True,
+                       command_token: str | None = None) -> Any:
         wait = MIN_INTERVAL_S - (time.monotonic() - self._last_call)
         if wait > 0:
             await asyncio.sleep(wait)
@@ -132,8 +136,27 @@ class McClient:
             "content-type": "application/json",
             "user-agent": USER_AGENT,
         }
+        device_command = path == _DEVICE_COMMAND_PATH
+        if command_token is not None:
+            if not device_command:
+                raise ValueError("A device token is only valid for a Smart request")
+            headers["X-Command-Token"] = command_token
+        request_options = {"allow_redirects": False, "timeout": aiohttp.ClientTimeout(total=12)} if device_command else {}
         async with self._session.request(method, f"{API_BASE}/{path.lstrip('/')}", params=params,
-                                         json=json, headers=headers) as resp:
+                                         json=json, headers=headers, **request_options) as resp:
+            if device_command:
+                # A lost response can follow a delivered prompt. Never resend here,
+                # follow redirects or propagate bodies containing pairing credentials.
+                if resp.status >= 500 or resp.status == 408:
+                    raise ValueError("Smart request delivery is unknown")
+                if not 200 <= resp.status < 300:
+                    raise McApiError(resp.status, message="Smart request rejected")
+                body = await resp.json(content_type=None)
+                if not isinstance(body, dict) or type(body.get("code")) is not int:
+                    raise ValueError("Unrecognized Smart response")
+                if body["code"] != 0:
+                    raise McApiError(resp.status, body["code"], "Smart request rejected")
+                return body.get("data")
             body = await resp.json(content_type=None)
         if resp.status == 401 and retry_auth:
             self._auth.access_token = None
@@ -149,6 +172,27 @@ class McClient:
     async def get_devices(self) -> list[dict[str, Any]]:
         data = await self._request("GET", "api/v1/users/devices")
         return data.get("devices", [])
+
+    async def pair_smart(self, code: dict[str, str]) -> str:
+        """Submit a fresh, physically scanned challenge for this account's Smart."""
+        device_id = code["deviceID"]
+        if not any(d.get("id") == device_id and d.get("modelName") == "MC3.0"
+                   for d in await self.get_devices()):
+            raise ValueError("The scanned Smart does not belong to this account")
+        reply = await self._request("POST", _DEVICE_COMMAND_PATH,
+                                    json=pairing_request(code, self._auth.companion_app_id))
+        if not isinstance(reply, dict) or reply.get("DeviceId") != device_id:
+            raise ValueError("Pairing response did not identify the scanned Smart")
+        token = reply.get("IotCommandToken")
+        if not isinstance(token, str) or not token or not token.isascii() or not token.isprintable():
+            raise ValueError("Pairing response did not contain a usable device credential")
+        return token
+
+    async def open_recipe(self, device_id: str, token: str, recipe_id: int, title: str) -> None:
+        """Request one recipe confirmation on the Smart."""
+        await self._request("POST", _DEVICE_COMMAND_PATH, command_token=token,
+                            json=open_recipe_request(device_id, self._auth.companion_app_id,
+                                                     recipe_id, title, self.language))
 
     # --- Eigene Rezepte -----------------------------------------------------
     async def list_own_recipes(self, page: int = 1, size: int = 50, query: str = "") -> dict[str, Any]:

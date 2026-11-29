@@ -38,8 +38,35 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
             McLiveRemaining(live, dev_id),
             McLiveRecipe(live, dev_id),
             McLiveStep(live, dev_id),
+            McRecipeRequest(live, dev_id),
         ]
     add(entities)
+
+
+class McRecipeRequest(McLiveEntity, SensorEntity):
+    """Show the last recipe prompt from this HA instance for this appliance."""
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["idle", "awaiting_confirmation", "accepted", "declined",
+                     "no_reply", "request_failed", "delivery_unknown"]
+    _attr_icon = "mdi:book-open-page-variant-outline"
+
+    def __init__(self, live, device_id: str) -> None:
+        super().__init__(live, device_id, "recipe_request")
+        self._device_id = device_id
+
+    @property
+    def available(self) -> bool:
+        return True  # HA can report a timeout even while the Smart is offline.
+
+    @property
+    def native_value(self) -> str:
+        request = self.coordinator.recipe_requests.by_device.get(self._device_id)
+        return request.status if request else "idle"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        request = self.coordinator.recipe_requests.by_device.get(self._device_id)
+        return {"recipe_id": request.recipe_id, "title": request.title} if request else {}
 
 
 class McOwnRecipes(CoordinatorEntity, SensorEntity):

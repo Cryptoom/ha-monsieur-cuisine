@@ -30,6 +30,7 @@ from .const import (
 from .mcbridge.client import McApiError, McAuthError, McClient
 from .mcbridge.grpcstatus import GRPC_HOST, DeviceStatus, stream_device_status
 from .mcbridge.status import DeviceLiveStatus, decode_status
+from .mcbridge.recipe_requests import RecipeRequests
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -107,6 +108,7 @@ class McLiveCoordinator(DataUpdateCoordinator[DeviceLiveStatus | None]):
                  client: McClient | None = None) -> None:
         super().__init__(hass, _LOGGER, name=f"{DOMAIN}_live", config_entry=entry)
         self._auth = auth
+        self.recipe_requests = RecipeRequests(auth.companion_app_id, lambda: self.async_update_listeners())
         # Für das Nachladen der Rezeptschritte; ohne Client bleibt der
         # Schritt-Sensor bei der blanken Nummer.
         self._client = client
@@ -129,6 +131,7 @@ class McLiveCoordinator(DataUpdateCoordinator[DeviceLiveStatus | None]):
             )
 
     async def async_stop(self) -> None:
+        self.recipe_requests.close()
         if self._task is not None:
             self._task.cancel()
             with suppress(asyncio.CancelledError):
@@ -209,6 +212,7 @@ class McLiveCoordinator(DataUpdateCoordinator[DeviceLiveStatus | None]):
         self.device_model = meldung.device_model or self.device_model
         self.connected = meldung.connected
         self.last_event = utcnow()
+        self.recipe_requests.receive(meldung)
 
         # Rohframe-Abzug (nur bei aktiviertem Debug-Log). Steht bewusst VOR der
         # Modell-Schranke, damit Tester anderer Modelle (MC Compact/Connect/Plus)

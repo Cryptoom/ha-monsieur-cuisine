@@ -44,6 +44,10 @@ LIVE_STALE_AFTER = timedelta(minutes=10)
 LIVE_WATCHDOG = timedelta(minutes=15)
 
 SERVICE_SEND_RECIPE = "send_recipe"
+SERVICE_OPEN_RECIPE = "open_recipe_on_smart"
+CONF_SMART_PAIRINGS = "smart_pairings"
+PAIR_PANEL = "mc-smart-pairing"
+PAIR_QR_FIELD = "smart_pairing_qr"
 ATTR_URL = "url"
 ATTR_RECIPE = "recipe"
 ATTR_RECIPE_ID = "recipe_id"

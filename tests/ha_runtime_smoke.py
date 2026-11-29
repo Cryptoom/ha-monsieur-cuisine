@@ -1,4 +1,5 @@
 """Run separately from the stubbed unit suite, with Home Assistant Core installed."""
+import base64
 import json
 import sys
 from datetime import UTC, date, datetime, timedelta
@@ -19,7 +20,11 @@ from homeassistant.util import dt as dt_util
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from custom_components.monsieur_cuisine import async_setup_entry
 from custom_components.monsieur_cuisine.calendar import McWeeklyPlanner
-from custom_components.monsieur_cuisine.const import DATA_ACCOUNT, DATA_LIVE, DOMAIN, SERVICE_SEND_RECIPE
+from custom_components.monsieur_cuisine.const import (
+    CONF_SMART_PAIRINGS, DATA_ACCOUNT, DATA_LIVE, DOMAIN, PAIR_QR_FIELD, SERVICE_OPEN_RECIPE, SERVICE_SEND_RECIPE,
+)
+from custom_components.monsieur_cuisine.mcbridge.grpcstatus import DeviceStatus
+from custom_components.monsieur_cuisine.smart_setup import SmartOptionsFlow
 from custom_components.monsieur_cuisine.mcbridge import client as client_module
 from custom_components.monsieur_cuisine.mcbridge.status import DeviceLiveStatus
 from custom_components.monsieur_cuisine.sensor import McLiveMode
@@ -50,6 +55,9 @@ class CyprusAccount(IsolatedAsyncioTestCase):
             {"id": 2, "plannedTime": "2026-10-25 00:00:00", "recipe": {"name": "Pea soup", "duration": 30}},
         ]}
         self.writes = []
+        self.devices = []
+        self.device_calls = []
+        self.device_http_status = 200
 
         async def handle(request):
             self.requests.append((request.method, request.path, request.headers.get("Accept-Language")))
@@ -58,7 +66,16 @@ class CyprusAccount(IsolatedAsyncioTestCase):
                 return web.Response(text='<script type="application/ld+json">' + json.dumps(recipe) + '</script>',
                                     content_type="text/html")
             if request.path.endswith("/devices"):
-                data = {"devices": []}
+                data = {"devices": self.devices}
+            elif request.path == "/iot/v1/sendCommand":
+                body = await request.json()
+                token = request.headers.get("X-Command-Token")
+                self.device_calls.append((body, token))
+                if self.device_http_status != 200:
+                    return web.json_response({"code": 1}, status=self.device_http_status)
+                data = {"DeviceId": "test-smart", "IotCommandToken": "fixture-device-token"} if body["Command"] == "PAIR" else "OK"
+            elif request.path == "/api/v2/recipes/17":
+                data = {"recipe": {"id": 17, "name": "Fixture recipe"}}
             elif request.path.endswith("/shoppingList"):
                 data = self.shopping
             elif "/weeklyPlanner/detail/" in request.path:
@@ -88,6 +105,66 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.hass.data[DOMAIN] = {"view_registered": True}
         await async_setup_entry(self.hass, self.entry)
         self.runtime = self.hass.data[DOMAIN][self.entry.entry_id]
+
+    async def test_real_options_flow_and_recipe_service_require_pairing_and_local_reply(self):
+        self.devices = [{"id": "test-smart", "modelName": "MC3.0"}]
+        await self.runtime["coordinator"].async_refresh()
+        service = self.hass.services.async_call
+        with self.assertRaises(HomeAssistantError):
+            await service(DOMAIN, SERVICE_OPEN_RECIPE, {"recipe_id": 17}, blocking=True)
+        self.assertFalse(self.device_calls)
+
+        flow = SmartOptionsFlow(self.entry)
+        flow.hass = self.hass
+        flow.handler = self.entry.entry_id
+        form = await flow.async_step_init()
+        self.assertIn("flow_id=", form["description_placeholders"]["scan_link"])
+        code = {"deviceID": "another-device", "aesKey": base64.b64encode(bytes(range(16))).decode(),
+                "iv": base64.b64encode(bytes(16)).decode(), "cipherText": "fixture-display-record"}
+        invalid = await flow.async_step_init({PAIR_QR_FIELD: json.dumps(code)})
+        self.assertTrue(invalid["errors"])
+        self.assertFalse(self.device_calls)
+        code["deviceID"] = "test-smart"
+        paired = await flow.async_step_init({PAIR_QR_FIELD: json.dumps(code)})
+        self.assertEqual(paired["type"], "create_entry")
+        private_data = self.hass.config_entries.async_update_entry.call_args.kwargs["data"]
+        self.assertEqual(private_data[CONF_SMART_PAIRINGS]["test-smart"]["companion_id"], "fixture")
+        self.assertNotIn("fixture-display-record", str(private_data))
+        self.assertNotIn("fixture-device-token", str(paired))
+        object.__setattr__(self.entry, "data", MappingProxyType(private_data))
+
+        result = await service(DOMAIN, SERVICE_OPEN_RECIPE, {"recipe_id": 17}, blocking=True, return_response=True)
+        self.assertEqual(result, {"recipe_id": 17, "title": "Fixture recipe", "status": "awaiting_confirmation"})
+        with self.assertRaises(HomeAssistantError):
+            await service(DOMAIN, SERVICE_OPEN_RECIPE, {"recipe_id": 17}, blocking=True)
+        self.assertEqual(len(self.device_calls), 2)
+        pair, send = self.device_calls
+        self.assertIsNone(pair[1])
+        self.assertEqual(pair[0]["PairingRecord"], code["cipherText"])
+        self.assertEqual(send[1], "fixture-device-token")
+        self.assertEqual(send[0]["DeviceId"], "test-smart")
+        self.assertEqual(send[0]["ExecuteInfo"]["command"], 2)
+        self.assertEqual(json.loads(send[0]["ExecuteInfo"]["data"]),
+                         {"RecipeId": 17, "RecipeName": "Fixture recipe", "language": "en-US"})
+        live = self.runtime[DATA_LIVE]
+        live._verarbeiten(DeviceStatus(device_id="test-smart", app_connecting_id="fixture",
+                                       event_timestamp=int(datetime.now(UTC).timestamp()),
+                                       extra_info='{"command":2,"isAllowed":true,"recipeID":17}'))
+        self.assertEqual(live.recipe_requests.by_device["test-smart"].status, "accepted")
+
+        self.device_http_status = 401
+        with self.assertRaises(HomeAssistantError):
+            await service(DOMAIN, SERVICE_OPEN_RECIPE, {"recipe_id": 17}, blocking=True)
+        self.assertEqual(len(self.device_calls), 3)
+        self.assertEqual(live.recipe_requests.by_device["test-smart"].status, "request_failed")
+        self.device_http_status = 504
+        with self.assertRaises(HomeAssistantError):
+            await service(DOMAIN, SERVICE_OPEN_RECIPE, {"recipe_id": 17}, blocking=True)
+        with self.assertRaises(HomeAssistantError):
+            await service(DOMAIN, SERVICE_OPEN_RECIPE, {"recipe_id": 17}, blocking=True)
+        self.assertEqual(len(self.device_calls), 4)
+        self.assertEqual(live.recipe_requests.by_device["test-smart"].status, "delivery_unknown")
+        live.recipe_requests.close()
 
     async def test_english_mode_display_preserves_legacy_state_keys(self):
         live = self.runtime[DATA_LIVE]

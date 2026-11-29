@@ -83,6 +83,18 @@
       },
       "own_recipes": {
         "name": "Own recipes"
+      },
+      "recipe_request": {
+        "name": "Recipe request",
+        "state": {
+          "idle": "No request yet",
+          "awaiting_confirmation": "Please confirm on the Smart",
+          "accepted": "Accepted on the Smart",
+          "declined": "Declined on the Smart",
+          "no_reply": "No matching reply",
+          "request_failed": "Request rejected",
+          "delivery_unknown": "Delivery uncertain"
+        }
       }
     },
     "todo": {
@@ -122,6 +134,63 @@
           "description": "Required when more than one account is loaded."
         }
       }
+    },
+    "open_recipe_on_smart": {
+      "name": "Open on Monsieur Cuisine Smart",
+      "description": "Request a catalogue recipe on the display. Confirm on the Smart while its prompt is visible.",
+      "fields": {
+        "recipe_id": {
+          "name": "Catalogue recipe ID",
+          "description": "The ID of the existing Monsieur Cuisine recipe."
+        },
+        "device_id": {
+          "name": "Monsieur Cuisine Smart",
+          "description": "Choose the appliance if the account has several Smart devices."
+        },
+        "config_entry_id": {
+          "name": "Monsieur Cuisine account",
+          "description": "Required when more than one account is loaded."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Pair Monsieur Cuisine Smart",
+        "description": "On the Smart, open **Settings → Connections**. [Scan the QR code with your phone]({scan_link}). If you already copied the QR text, paste it below.",
+        "data": {
+          "smart_pairing_qr": "Current QR code text"
+        }
+      }
+    },
+    "error": {
+      "invalid_qr": "Unreadable code. Scan the current code on the Smart.",
+      "pair_rejected": "The service declined pairing. Check the Lidl account and scan a fresh code.",
+      "pair_unconfirmed": "Pairing could not be confirmed. Check the appliance and the selected account."
+    },
+    "abort": {
+      "account_unavailable": "The account reloaded or is offline. Reopen configuration."
+    }
+  },
+  "exceptions": {
+    "select_smart": {
+      "message": "Choose a Monsieur Cuisine Smart from this account."
+    },
+    "pair_first": {
+      "message": "Pair this Smart under Settings → Devices & services → Monsieur Cuisine → Configure."
+    },
+    "catalogue_unavailable": {
+      "message": "The catalogue recipe could not be read."
+    },
+    "await_existing": {
+      "message": "A recipe request is already awaiting confirmation on the Smart."
+    },
+    "open_rejected": {
+      "message": "The service rejected the recipe request. Check device pairing."
+    },
+    "delivery_unknown": {
+      "message": "Delivery is uncertain. Check the display on the Smart."
     }
   }
 }
