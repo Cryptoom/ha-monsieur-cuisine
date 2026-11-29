@@ -73,7 +73,7 @@ The integration reads status and account data, imports recipes into your account
 
 ### Open a recipe on the Smart
 
-1. Open **Settings → Devices & services → Monsieur Cuisine → Configure** in Home Assistant on your phone. On the Smart, open **Settings → Connections**. Select **Scan the QR code with your phone** in HA and photograph the current code. This pairs HA with the Smart.
+1. Open **Settings → Devices & services → Monsieur Cuisine → Configure** in Home Assistant on your phone. On the Smart, open **Settings → Connections**. Select **Scan the QR code with your phone** in HA and photograph the current code with its white border in view. If you have already copied the current QR text on your phone, choose **Enter QR text** on the same page.
 2. In **Developer Tools → Actions** (or **Tools → Actions**), choose **Monsieur Cuisine: Open on Monsieur Cuisine Smart** and enter the catalogue recipe ID. Select the account or Smart if you have several.
 3. Confirm the prompt on the Smart before it disappears. The **Recipe request** sensor shows a matching acceptance, refusal or the end of HA's 60-second observation window. The recipe opens on the appliance after local confirmation. HA sends each request once.
 
