@@ -46,7 +46,8 @@ from .const import (
 from .migration import CURRENT_VERSION, migrate_data
 from .coordinator import McAccountCoordinator, McCoordinator, McLiveCoordinator
 from .http import ensure_views
-from .mcbridge import STATUS_DRAFT, build_payload, from_html, from_schema_org
+from .mcbridge import STATUS_DRAFT, STATUS_PRIVATE, build_payload, from_schema_org
+from .mcbridge.sources import find_schema_recipe
 from .mcbridge.client import JwtAuth, McApiError, McClient
 
 _LOGGER = logging.getLogger(__name__)
@@ -200,6 +201,11 @@ async def _open_recipe(hass: HomeAssistant, call: ServiceCall) -> ServiceRespons
             raise ValueError
     except (McApiError, aiohttp.ClientError, TimeoutError, ValueError, KeyError, AttributeError):
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="catalogue_unavailable") from None
+    if call.context.user_id and recipe.get("status") == STATUS_PRIVATE:
+        from homeassistant.auth.permissions.const import POLICY_READ
+        from .recipe_panel import account_allowed
+        if not account_allowed(hass, user, entry.entry_id, POLICY_READ):
+            raise Unauthorized(context=call.context)
     requests = account[DATA_LIVE].recipe_requests
 
     def check_pairing() -> None:
@@ -235,7 +241,7 @@ async def _open_recipe(hass: HomeAssistant, call: ServiceCall) -> ServiceRespons
     except (aiohttp.ClientError, TimeoutError, ValueError, UnicodeError):
         requests.update(device_id, "delivery_unknown", request)
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="delivery_unknown") from None
-    response = {"recipe_id": rid, "title": title, "status": request.status}
+    response = {"recipe_id": rid, "title": title, "status": request.status, "started": request.started}
     if call.data[ATTR_CONNECT_IF_NEEDED]:
         response["connection"] = "confirmed"
     return response
@@ -260,22 +266,30 @@ def _register_services(hass: HomeAssistant) -> None:
         return
 
     async def send_recipe(call: ServiceCall) -> ServiceResponse:
-        _, account = _loaded_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+        entry, account = _loaded_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+        if call.context.user_id:
+            from .recipe_panel import account_allowed
+            from homeassistant.auth.permissions.const import POLICY_READ
+            user = await hass.auth.async_get_user(call.context.user_id)
+            policy = POLICY_READ if call.data[ATTR_DRY_RUN] else POLICY_CONTROL
+            if not account_allowed(hass, user, entry.entry_id, policy):
+                raise Unauthorized(context=call.context)
         client: McClient = account["client"]
 
         if url := call.data.get(ATTR_URL):
             session = async_get_clientsession(hass)
             async with session.get(url, headers={"user-agent": "Mozilla/5.0 (Home Assistant)"}) as resp:
                 html = await resp.text()
-            try:
-                recipe = from_html(html, language=client.language)
-            except ValueError as err:
-                raise HomeAssistantError(str(err)) from err
-        elif data := call.data.get(ATTR_RECIPE):
-            recipe = from_schema_org(data, language=client.language)
+            data = find_schema_recipe(html)
+            if data is None:
+                raise HomeAssistantError("No schema.org recipe found" if client.language.startswith("en")
+                                         else "Kein schema.org-Rezept gefunden")
         else:
+            data = call.data.get(ATTR_RECIPE)
+        if not data:
             raise HomeAssistantError("Provide either 'url' or 'recipe'")
 
+        recipe = from_schema_org(data, language=client.language)
         response = {
             "title": recipe.title,
             "steps": [
@@ -286,6 +300,8 @@ def _register_services(hass: HomeAssistant) -> None:
         }
         if call.data[ATTR_DRY_RUN]:
             response["preview"] = recipe.preview()
+            if url:
+                response["recipe"] = data
             return response
 
         try:

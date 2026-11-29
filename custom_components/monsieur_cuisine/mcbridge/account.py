@@ -13,15 +13,17 @@ Formate (am echten Konto bestätigt, Details in ``claude/api.md``):
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date
+from collections import Counter
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
+from datetime import date, datetime, time, timedelta, tzinfo
 
 
 @dataclass(frozen=True)
 class ShoppingEntry:
     """Ein Eintrag der Einkaufsliste, quellenunabhängig aufbereitet."""
 
-    uid: str          # "r:<id>" (Rezept-Zutat) oder "c:<id>" (freier Eintrag)
+    uid: str | None   # "r:<id>" (Rezept-Zutat) oder "c:<id>" (freier Eintrag)
     summary: str      # Menge + Einheit + Name, Leeres weggelassen
     ticked: bool
 
@@ -41,6 +43,14 @@ def join_text(*teile: str | float | int | None) -> str:
     return " ".join(t for t in (str(p).strip() for p in teile if p is not None) if t)
 
 
+def _row_uid(kind: str, source_id: int | str | None) -> str | None:
+    return f"{kind}:{source_id}" if source_id is not None and str(source_id).strip() else None
+
+
+def _is_ticked(value: object) -> bool:
+    return value is True or value == 1 or str(value).lower() in {"true", "1"}
+
+
 def shopping_entries(shopping: dict | None) -> list[ShoppingEntry]:
     """Beide Quellen der Einkaufsliste in eine flache, sortierte Liste."""
     shopping = shopping or {}
@@ -55,19 +65,21 @@ def shopping_entries(shopping: dict | None) -> list[ShoppingEntry]:
         for z in zutaten:
             name = z.get("name") or "?"
             entries.append(ShoppingEntry(
-                uid=f"r:{z.get('id')}",
+                uid=_row_uid("r", z.get("id")),
                 summary=join_text(z.get("amount"), z.get("unit"), name) or name,
-                ticked=bool(z.get("isTicked")),
+                ticked=_is_ticked(z.get("isTicked")),
             ))
 
     for c in shopping.get("shoppingListCustomItems") or []:
         name = c.get("name") or "?"
         entries.append(ShoppingEntry(
-            uid=f"c:{c.get('id')}",
+            uid=_row_uid("c", c.get("id")),
             summary=join_text(c.get("amount"), name) or name,  # freie Einträge ohne Einheit
-            ticked=bool(c.get("isTicked")),
+            ticked=_is_ticked(c.get("isTicked")),
         ))
-    return entries
+    # Keep ambiguous rows visible without assigning the same HA UID twice.
+    counts = Counter(entry.uid for entry in entries)
+    return [replace(entry, uid=None) if counts[entry.uid] > 1 else entry for entry in entries]
 
 
 def plan_date(wert: str | None) -> date | None:
@@ -107,3 +119,16 @@ def planner_events(weekly_planner: list[dict] | None, language: str = "de-DE") -
         if (ev := planner_event(eintrag, language)) is not None:
             out.append(ev)
     return out
+
+
+def planner_windows(first_day: date, end_day: date, zone: tzinfo) -> Iterator[tuple[int, int]]:
+    """Local midnight boundaries for [first_day, end_day), at most 30 elapsed days."""
+    start = datetime.combine(first_day, time.min, zone)
+    while start.date() < end_day:
+        next_day = min(start.date() + timedelta(days=30), end_day)
+        end = datetime.combine(next_day, time.min, zone)
+        if end.timestamp() - start.timestamp() > 30 * 86400:
+            # A fall-back transition adds an hour to a 30-day local window.
+            end -= timedelta(days=1)
+        yield int(start.timestamp()), int(end.timestamp())
+        start = end

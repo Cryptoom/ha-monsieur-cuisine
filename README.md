@@ -23,6 +23,12 @@
 
 👉 **Setup guide:** [`docs/SETUP.md`](docs/SETUP.md) · **How it works:** [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md) · Deutsch: [Einrichtung](docs/EINRICHTUNG.md) · [Funktionsweise](docs/FUNKTIONSWEISE.md)
 
+## Recipes in Home Assistant
+
+Open **Monsieur Cuisine** in the Home Assistant sidebar. Choose your account and Smart if prompted, search your own recipes by title, and select the recipe with its cover. Tap **Open on Smart**, then **Open** on the appliance. The panel shows the confirmation status. If a phone is the active controller, the connection checkbox lets you explicitly switch to HA.
+
+To import a web recipe, paste its link, review the preview and choose **Save as draft**. Finish the draft with a cover in the manufacturer editor to make it private.
+
 ## Screenshots
 
 > _Alpha: an example Home Assistant dashboard. To be replaced with shots from a guided recipe (recipe name, “Step N of M”, rising temperature)._
@@ -40,7 +46,7 @@
 |---|---|
 | **Import a personal recipe** (`monsieur_cuisine.send_recipe`) from a schema.org recipe page or Recipe JSON | ✅ Preview the machine steps with `dry_run: true`, then save a draft in your Lidl account. |
 | **Open a catalogue recipe on the Smart** (`monsieur_cuisine.open_recipe_on_smart`) | ✅ Tested on a paired MC Smart in Cyprus. Confirm **Open** on the appliance to display the recipe overview. Start cooking from that overview. |
-| **Open a private recipe from My Recipes** | The same action reads the privately saved recipe from the selected account. The lookup was verified with a real Cyprus account. Display on the Smart awaits a device test. |
+| **Open a private recipe from My Recipes** | Verified on a paired Smart in Cyprus with an English account. After the cook selected **Open**, the Smart displayed the private recipe title and cover and Home Assistant received the acceptance. |
 | **Step translator**: “30 sec/speed 5”, “10 min/100 °C/reverse/speed 1”, “weigh 250 g” → device values | ✅ |
 | Sensor *Own recipes* | ✅ |
 | Diagnostic *Cloud connection* | ✅ Latest status from the cloud device list, normally refreshed every 15 minutes. Cooking updates arrive separately. |

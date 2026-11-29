@@ -109,8 +109,7 @@ privately in the Monsieur Cuisine web editor.
 existing catalogue recipe or a recipe saved as **Private** in the selected
 account. Use the recipe ID from its detail page. Home Assistant needs an active connection to that
 Smart. Confirm **Open** on the appliance to see the recipe overview. Home
-Assistant shows the response in **Recipe request**. Opening a personal recipe
-created through the web editor still needs an end-to-end device test.
+Assistant shows the response in **Recipe request**. On the Cyprus Smart the private recipe opened with its title and cover, and HA received the matching acceptance.
 
 ## Cooking and account access
 
@@ -128,3 +127,15 @@ created through the web editor still needs an end-to-end device test.
   device.
 - Checking off the shopping list and creating planner entries: prepared, not yet
   active.
+
+### Smart capabilities by region
+
+| Function | Cyprus, English | Germany, German |
+| --- | --- | --- |
+| Open a catalogue or private recipe | Tested on a paired MC Smart, including the cover of a private recipe. | Same HA action and German catalogue locale. A German household device test is pending. |
+| Read cooking progress | Turbo start and stop, a guided recipe step and scale activity observed on the Smart. | Decoder shared with CY. A simultaneous comparison with the German appliance and phone is pending. |
+| Shopping list and weekly planner | Account data available in the HA to-do list and calendar. | German labels supported. Check the local day and completed items against the paired app for this account. |
+| Dim the appliance display | Firmware 3090, appliance app V2.22.0 shows **Brightness**. **Modern / Classic** sets the manual cooking layout. A system-wide dark theme remains unverified. | Check the display settings on the installed firmware. |
+| Voice control | The C1 manual describes asking for the remaining time and opening a cooking program through a linked Google Home account. Current regional availability is unverified. | The same manual describes these functions. Current regional availability is unverified. |
+
+Start cooking from the appliance after opening a recipe. Opening the recipe, starting a cooking program and changing recipe steps are separate operations. The display and voice functions above refer to the appliance and its manufacturer integrations. [MC Smart C1 manual, display settings](https://manuals.sit-connect.com/public/articlemanual/ac8d0352-2f6c-49dc-80fa-4c7c69527033.pdf#page=23) · [Voice control, chapter 15](https://manuals.sit-connect.com/public/articlemanual/ac8d0352-2f6c-49dc-80fa-4c7c69527033.pdf#page=109)

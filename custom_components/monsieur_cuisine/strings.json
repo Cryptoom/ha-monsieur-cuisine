@@ -37,7 +37,24 @@
   "entity": {
     "binary_sensor": {
       "cloud_connection": {
-        "name": "Cloud connection"
+        "name": "Cloud connection",
+        "state_attributes": {
+          "list_status": {
+            "name": "Device list status"
+          },
+          "list_polled_at": {
+            "name": "Device list checked"
+          },
+          "last_usable_at": {
+            "name": "Last device report"
+          },
+          "telemetry_fresh": {
+            "name": "Fresh telemetry"
+          },
+          "last_disconnect_at": {
+            "name": "Last disconnect"
+          }
+        }
       },
       "preheat": {
         "name": "Preheating"
@@ -73,7 +90,7 @@
         "name": "Speed"
       },
       "remaining_time": {
-        "name": "Remaining time"
+        "name": "Step timer"
       },
       "recipe": {
         "name": "Recipe"
@@ -94,6 +111,48 @@
           "no_reply": "No matching reply",
           "request_failed": "Request rejected",
           "delivery_unknown": "Delivery uncertain"
+        }
+      },
+      "kitchen_status": {
+        "name": "Kitchen status",
+        "state": {
+          "prepare": "Preparing",
+          "start": "Started",
+          "running": "Running",
+          "pause": "Paused",
+          "weighing": "Weighing",
+          "preheating": "Preheating",
+          "step_done": "Step finished",
+          "step_stop": "Step stopped",
+          "stop": "Stopped",
+          "recipe_stop": "Recipe stopped",
+          "finished": "Cooking finished"
+        },
+        "state_attributes": {
+          "recipe": {
+            "name": "Recipe"
+          },
+          "step": {
+            "name": "Step"
+          },
+          "steps": {
+            "name": "Total steps"
+          },
+          "instruction": {
+            "name": "Instruction"
+          },
+          "remaining_seconds": {
+            "name": "Remaining time (s)"
+          },
+          "elapsed_seconds": {
+            "name": "Elapsed time (s)"
+          },
+          "direction": {
+            "name": "Direction"
+          },
+          "last_usable_at": {
+            "name": "Last device report"
+          }
         }
       }
     },

@@ -143,3 +143,27 @@ def test_english_instruction_boundaries():
         steps = translate_step(text, [], language="en-US")
         assert all(s.setting is None for s in steps), text
         assert steps[0].description == text
+
+
+def test_cy_de_mass_volume_and_spoons():
+    for language, line, expected in (
+        ("en-US", "½ kg flour", ("500", "g", "flour")),
+        ("en-US", "1/8 tbsp oil", ("0.125", "", "oil (tbsp)")),
+        ("en-US", "1 cup milk", ("1", "", "milk (cup)")),
+        ("de-DE", "1,5 l Milch", ("1.5", "", "Milch (l)")),
+        ("de-DE", "2 EL Öl", ("2", "El", "Öl")),
+        ("de-DE", "1 TL Salz", ("1", "Tl", "Salz")),
+        ("de-DE", "1-2 kg Mehl", ("", "", "1-2 kg Mehl")),
+    ):
+        ingredient = parse_ingredient_line(line, language=language)
+        assert (ingredient.amount, ingredient.unit, ingredient.name) == expected
+
+    for language, valid, ambiguous in (
+        ("en-US", "Weigh out ½ kg flour.", ["Weigh 1 cup milk.", "Weigh 2 tbsp oil.", "Weigh 1/2 g salt."]),
+        ("de-DE", "0,5 kg Mehl einwiegen.", ["1,5 l Milch einwiegen.", "1-2 g Salz einwiegen.",
+                                           "1 EL Öl und 20 g Mehl einwiegen."]),
+    ):
+        assert translate_step(valid, [], language=language)[0].setting.weight == 500
+        for sentence in ambiguous:
+            step, = translate_step(sentence, [], language=language)
+            assert step.setting is None and step.description == sentence

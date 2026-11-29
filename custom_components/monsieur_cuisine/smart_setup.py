@@ -27,6 +27,12 @@ async def register_pairing_panel(hass) -> None:
     await async_register_panel(hass, PAIR_PANEL, "mc-smart-pairing",
                                module_url=f"{url}/pairing.js", require_admin=True)
 
+    from .recipe_panel import register_commands
+    register_commands(hass)
+    await async_register_panel(hass, "mc-recipes", "mc-recipe-panel",
+                               sidebar_title="Monsieur Cuisine", sidebar_icon="mdi:chef-hat",
+                               module_url=f"{url}/recipes.js")
+
 
 class SmartOptionsFlow(OptionsFlow):
     def __init__(self, entry) -> None:

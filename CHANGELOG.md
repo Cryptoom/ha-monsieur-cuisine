@@ -4,6 +4,18 @@ All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.
 
+## 0.7.0
+
+- Choose an account and Smart in the Monsieur Cuisine sidebar, find a personal recipe by title, and follow the device confirmation in Home Assistant.
+- Preview a recipe link, check the translated steps, and save the reviewed version as a draft.
+- Follow the current recipe, instruction and timer in the kitchen view. The selected Smart reports its last usable update. Alerts distinguish a completed step from the end of cooking and support English and German.
+- Query the weekly planner across local day boundaries and daylight-saving changes. Shopping items retain their checked state when the account refreshes.
+- Preserve volume instructions during recipe translation. Explicit masses such as half a kilogram can become scale steps.
+
+## 0.6.5
+
+- Open a privately saved recipe by its original ID through its owner's account. In a Cyprus kitchen test, the paired Smart displayed the recipe title and cover after local confirmation.
+
 ## 0.6.4 (Recipe confirmation window)
 
 - Home Assistant waits up to 5 minutes and 30 seconds for the Smart to report **Open** or **Deny**. This covers a decision near the end of the on-device countdown and gives its reply time to arrive.

@@ -73,9 +73,18 @@ Wähle in HACS diesen Fork als Downloadquelle. Beide Repositories verwenden dens
 - **Dialog bleibt bei „Website öffnen" stehen:** Der Browser-Helfer ist nicht
   installiert oder nicht aktiv – ohne ihn kommt der Code nicht an.
 - **„Verbindung fehlgeschlagen":** Netz/Cloud gerade nicht erreichbar – später erneut.
-- **Gerät zeigt „getrennt":** Der Monsieur meldet sich nach kurzer Zeit selbst von der Cloud ab
-  (Stromsparen). Beim Kochen ist er verbunden.
+- **Cloudverbindung zeigt „getrennt“, obwohl aktuelle Kochwerte eintreffen.** Vergleiche den Zeitpunkt der Gerätemeldung mit der letzten Abfrage der Cloud-Geräteliste. Beide Quellen aktualisieren sich unabhängig voneinander.
 
 ## Datenschutz
 - Es werden **keine Zugangsdaten** gespeichert – nur die Sitzungs-Tokens der Cloud (im HA-Eintrag).
   Jeder Nutzer verwendet sein **eigenes Konto**. Das Captcha wird nie umgangen.
+
+## Rezepte in Home Assistant auswählen
+
+Öffne **Monsieur Cuisine** in der HA-Seitenleiste. Bei mehreren Konten oder Geräten wählst du das gewünschte Ziel. Suche nach einem eigenen Rezept, wähle es anhand von Titel und Bild und tippe auf **Auf dem Smart öffnen**. Bestätige am Gerät mit **Open**. Die Rückmeldung erscheint bei der Rezeptauswahl. Ist dein Telefon gerade verbunden, kannst du die Übernahme der Verbindung durch HA ausdrücklich zulassen.
+
+Für einen neuen Entwurf füge einen Rezeptlink ein und prüfe die Vorschau. **Als Entwurf speichern** speichert die geprüfte Fassung. Ergänze das Bild im Herstellereditor und schließe das Rezept dort als privat ab.
+
+## Rezept aus dem Teilen-Menü des iPhones prüfen
+
+Erstelle unter iOS 17 oder neuer einen Kurzbefehl für das Teilen von URLs. In einem Wörterbuch erhält `url` die geteilte Adresse und `dry_run` den Wahrheitswert „Wahr“. Wähle in der Companion-Aktion **Aktion ausführen** den HA-Server und `monsieur_cuisine.send_recipe`. Übergib das Wörterbuch als Aktionsdaten. Bei mehreren Konten gehört die `config_entry_id` des gewünschten Kontos dazu. Mit **Ergebnis anzeigen** liest du Schritte und Warnungen vor dem Speichern. [Kurzbefehle der HA-Companion-App](https://companion.home-assistant.io/docs/integrations/siri-shortcuts/)

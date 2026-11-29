@@ -32,6 +32,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
             continue
         entities += [
             McLiveCookState(live, dev_id),
+            McKitchenStatus(live, dev_id),
             McLiveMode(live, dev_id, english=entry.data.get(CONF_REGION) == "CY"),
             McLiveTargetTemperature(live, dev_id),
             McLiveSpeed(live, dev_id),
@@ -68,7 +69,7 @@ class McRecipeRequest(McLiveEntity, SensorEntity):
         tracker = self.coordinator.recipe_requests
         attributes = tracker.connection_attributes(self._device_id)
         request = tracker.by_device.get(self._device_id)
-        return {**attributes, "recipe_id": request.recipe_id, "title": request.title} if request else attributes
+        return {**attributes, "recipe_id": request.recipe_id, "started": request.started, "title": request.title} if request else attributes
 
 
 class McOwnRecipes(CoordinatorEntity, SensorEntity):
@@ -106,6 +107,8 @@ class McLiveCookState(McLiveEntity, SensorEntity):
             return {}
         # Nur Gesetztes zeigen – sonst stehen überall None herum.
         werte = {
+            "automatic_step_end": self._device_id in self.coordinator.automatic_step_end,
+            "notification_language": "en" if self.coordinator.config_entry.data.get(CONF_REGION) == "CY" else "de",
             "betriebsart": st.cook_mode,
             "vorheizen": st.is_preheat or None,
             "drehrichtung": st.direction,
@@ -119,6 +122,39 @@ class McLiveCookState(McLiveEntity, SensorEntity):
             "hinweise": ", ".join(st.problems) or None,
         }
         return {k: v for k, v in werte.items() if v is not None}
+
+
+class McKitchenStatus(McLiveEntity, SensorEntity):
+    """Recipe, current step and timer together on the native HA device page."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["prepare", "start", "running", "pause", "weighing", "preheating",
+                     "step_done", "step_stop", "stop", "recipe_stop", "finished"]
+
+    def __init__(self, live, device_id: str) -> None:
+        super().__init__(live, device_id, "kitchen_status")
+
+    @property
+    def native_value(self) -> str | None:
+        return self.status.kitchen_state if self.status else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        if not (st := self.status):
+            return {}
+        step = schritt_info(self.coordinator.recipes.get(self._device_id),
+                            st.serving_size_id, st.step_index)
+        active = st.kitchen_state in {"start", "running", "pause", "preheating"}
+        values = {
+            "recipe": st.recipe_name, "step": st.step_index,
+            "steps": step.get("schritte_gesamt", st.total_step_index),
+            "instruction": step.get("text"),
+            "remaining_seconds": st.remaining_seconds if active and st.is_countdown is True else None,
+            "elapsed_seconds": st.elapsed_seconds if active and st.is_countdown is False else None,
+            "direction": {"links": "left", "rechts": "right"}.get(st.direction),
+            "last_usable_at": self.coordinator.last_usable.get(self._device_id),
+        }
+        return {key: value for key, value in values.items() if value is not None}
 
 
 class McLiveTargetTemperature(McLiveEntity, SensorEntity):
@@ -273,7 +309,7 @@ class McLiveStep(McLiveEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         if (st := self.status) is None:
             return {}
-        werte = schritt_info(getattr(self.coordinator, "rezept", None),
+        werte = schritt_info(self.coordinator.recipes.get(self._device_id),
                              st.serving_size_id, st.step_index)
         # Der Strom liefert beim MC3.0 kein totalStepIndex; falls doch mal
         # eines kommt, nicht die Angabe aus dem Rezept überschreiben.

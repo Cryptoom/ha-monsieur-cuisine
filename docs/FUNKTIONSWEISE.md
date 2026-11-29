@@ -112,9 +112,7 @@ Cuisine. Dort kannst du das Rezept privat speichern.
 gewählten Konto als **Privat** gespeichertes Rezept auf dem gekoppelten Smart an.
 Die Rezept-ID findest du auf der Detailseite. Home Assistant braucht eine aktive Verbindung
 zu diesem Smart. Nach deiner Bestätigung am Gerät erscheint die Rezeptübersicht.
-Home Assistant zeigt die Rückmeldung im Sensor für die Rezeptanfrage. Die
-Übergabe eines eigenen, im Webeditor privat gespeicherten Rezepts ist noch am
-Gerät zu prüfen.
+Home Assistant zeigt die Rückmeldung im Sensor für die Rezeptanfrage. Beim Test in Zypern zeigte der Smart nach **Open** den Titel und das Bild des eigenen privaten Rezepts. HA erhielt die Bestätigung für dieselbe Rezept-ID.
 
 Für ein Lieblingsrezept kannst du eine Schaltfläche auf dein HA-Dashboard
 legen. Wähle als Tippaktion *Aktion ausführen* und hinterlege in *Auf dem Smart

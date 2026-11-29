@@ -1,0 +1,166 @@
+"""Authenticated account discovery, private recipe search and reviewed draft creation."""
+import asyncio
+from time import monotonic
+from uuid import uuid4
+
+import voluptuous as vol
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
+from homeassistant.components import websocket_api
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
+from homeassistant.helpers.storage import Store
+
+from .const import CONF_COMPANION_APP_ID, CONF_REGION, CONF_SMART_PAIRINGS, DOMAIN, LIVE_MODEL, SERVICE_SEND_RECIPE
+
+COMMAND = f"{DOMAIN}/recipes"
+
+
+def account_allowed(hass, user, entry_id, policy):
+    if not user:
+        return False
+    if user.is_admin:
+        return True
+    entity = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{entry_id}_own_recipes")
+    return bool(entity and user.permissions.check_entity(entity, policy))
+
+
+def _devices(hass, user, entry, runtime):
+    entry_id = entry.entry_id
+    entities = er.async_get(hass)
+    result = []
+    for did, info in runtime["coordinator"].data["devices"].items():
+        if info.get("modelName") != LIVE_MODEL:
+            continue
+        device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, did)})
+        if not device:
+            continue
+        sensor = entities.async_get_entity_id("sensor", DOMAIN, f"{did}_recipe_request")
+        kitchen = entities.async_get_entity_id("sensor", DOMAIN, f"{did}_kitchen_status")
+        if not user.is_admin:
+            if sensor and not user.permissions.check_entity(sensor, POLICY_READ):
+                sensor = None
+            if kitchen and not user.permissions.check_entity(kitchen, POLICY_READ):
+                kitchen = None
+        if not (sensor or kitchen):
+            continue
+        control = user.is_admin or any(
+            e.config_entry_id == entry_id and user.permissions.check_entity(e.entity_id, POLICY_CONTROL)
+            for e in er.async_entries_for_device(entities, device.id)
+        )
+        name = device.name_by_user or device.name or "Monsieur Cuisine Smart"
+        if device.area_id and (area := ar.async_get(hass).async_get_area(device.area_id)):
+            name = f"{name} · {area.name}"
+        pairing = entry.data.get(CONF_SMART_PAIRINGS, {}).get(did, {})
+        paired = bool(pairing.get("token") and pairing.get("companion_id") == entry.data.get(CONF_COMPANION_APP_ID))
+        result.append({"id": device.id, "name": name, "paired": paired, "sensor": sensor, "kitchen": kitchen, "control": control})
+    return result
+
+
+def _summary(recipe):
+    # The private API returns thumbnail.landscapeMedia.url. Catalogue cards
+    # can use thumbnail.landscape or a direct thumbnail URL.
+    image = None
+    for field in ("thumbnail", "detailsImage"):
+        candidate = recipe.get(field)
+        if isinstance(candidate, dict):
+            media = candidate.get("landscapeMedia")
+            candidate = media.get("url") if isinstance(media, dict) else candidate.get("landscape")
+        if isinstance(candidate, str) and candidate.startswith("https://"):
+            image = candidate
+            break
+    return {"id": recipe.get("id"), "title": recipe.get("title") or recipe.get("name"),
+            "image": image,
+            "status": recipe.get("status")}
+
+
+def _journal(hass, entry_id):
+    journals = hass.data.setdefault(f"{DOMAIN}_draft_journals", {})
+    if entry_id not in journals:
+        journal = Store(hass, 1, f"{DOMAIN}.draft.{entry_id}", private=True, atomic_writes=True)
+        journals[entry_id] = (asyncio.Lock(), journal)
+    return journals[entry_id]
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): COMMAND,
+    vol.Required("action"): vol.In(("accounts", "search", "preview", "save", "recover")),
+    vol.Optional("account"): str, vol.Optional("query", default=""): vol.All(str, vol.Length(max=200)),
+    vol.Optional("page", default=1): vol.All(int, vol.Range(min=1)),
+    vol.Optional("url"): str, vol.Optional("token"): str,
+})
+@websocket_api.async_response
+async def panel_command(hass, connection, msg):
+    action = msg["action"]
+    user = connection.user
+    loaded = hass.data.get(DOMAIN, {})
+    if action == "accounts":
+        accounts = [{"id": entry.entry_id, "name": entry.title, "region": entry.data.get(CONF_REGION),
+                     "write": account_allowed(hass, user, entry.entry_id, POLICY_CONTROL),
+                     "devices": _devices(hass, user, entry, loaded[entry.entry_id])}
+                    for entry in hass.config_entries.async_entries(DOMAIN)
+                    if entry.entry_id in loaded and account_allowed(hass, user, entry.entry_id, POLICY_READ)]
+        connection.send_result(msg["id"], accounts)
+        return
+
+    account = msg.get("account")
+    if (account not in loaded
+            or not any(entry.entry_id == account for entry in hass.config_entries.async_entries(DOMAIN))
+            or not account_allowed(hass, user, account, POLICY_READ)):
+        raise Unauthorized
+    runtime = loaded[account]
+    lock, journal = _journal(hass, account)
+
+    async def send(data):
+        return await hass.services.async_call(DOMAIN, SERVICE_SEND_RECIPE,
+            {"config_entry_id": account, **data}, blocking=True, return_response=True,
+            context=connection.context(msg))
+
+    if action == "search":
+        data = await runtime["client"].list_own_recipes(query=msg["query"], page=msg["page"], size=30)
+        pending = await journal.async_load()
+        review = None
+        if pending:
+            review = {"title": pending["title"]}
+            if msg["query"] == pending["title"] and account_allowed(hass, user, account, POLICY_CONTROL):
+                review["token"] = pending["token"]
+        result = {"items": [_summary(r) for r in data["recipes"]], "total": data["total"],
+                  "pending": review}
+    elif action == "preview":
+        preview = await send({"url": msg["url"], "dry_run": True})
+        token = uuid4().hex
+        runtime.setdefault("panel_previews", {})[user.id] = (
+            token, monotonic(), preview["title"], preview["recipe"])
+        result = {"preview": preview["preview"], "token": token}
+    else:
+        if not account_allowed(hass, user, account, POLICY_CONTROL):
+            raise Unauthorized
+        async with lock:
+            pending = await journal.async_load()
+            if action == "recover":
+                if not pending or msg.get("token") != pending["token"]:
+                    raise HomeAssistantError("draft_changed")
+                await journal.async_remove()
+                result = {}
+            else:
+                preview = runtime.get("panel_previews", {}).get(user.id)
+                if (pending or not preview or preview[0] != msg.get("token")
+                        or monotonic() - preview[1] > 1800):
+                    raise HomeAssistantError("preview_expired")
+                del runtime["panel_previews"][user.id]
+                # Persist before the POST. A lost reply or restart requires reconciliation.
+                marker = {"token": uuid4().hex, "title": preview[2]}
+                await journal.async_save(marker)
+                if await journal.async_load() != marker:
+                    raise HomeAssistantError("draft_journal_unavailable")
+                if hass.data.get(DOMAIN, {}).get(account) is not runtime:
+                    await journal.async_remove()
+                    raise HomeAssistantError("preview_expired")
+                result = await send({"recipe": preview[3], "dry_run": False})
+                if not result.get("recipe_id"):
+                    raise HomeAssistantError("draft_unknown")
+                await journal.async_remove()
+    connection.send_result(msg["id"], result)
+
+
+def register_commands(hass):
+    websocket_api.async_register_command(hass, panel_command)

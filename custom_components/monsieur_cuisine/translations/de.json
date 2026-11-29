@@ -37,7 +37,24 @@
   "entity": {
     "binary_sensor": {
       "cloud_connection": {
-        "name": "Cloud-Verbindung"
+        "name": "Cloud-Verbindung",
+        "state_attributes": {
+          "list_status": {
+            "name": "Listenstatus"
+          },
+          "list_polled_at": {
+            "name": "Listenabruf"
+          },
+          "last_usable_at": {
+            "name": "Letzte Gerätemeldung"
+          },
+          "telemetry_fresh": {
+            "name": "Aktuelle Telemetrie"
+          },
+          "last_disconnect_at": {
+            "name": "Letzte Trennung"
+          }
+        }
       },
       "preheat": {
         "name": "Vorheizen"
@@ -73,7 +90,7 @@
         "name": "Stufe"
       },
       "remaining_time": {
-        "name": "Restzeit"
+        "name": "Schrittzeit"
       },
       "recipe": {
         "name": "Rezept"
@@ -94,6 +111,48 @@
           "no_reply": "Keine zuordenbare Rückmeldung",
           "request_failed": "Anfrage abgelehnt",
           "delivery_unknown": "Zustellung ungewiss"
+        }
+      },
+      "kitchen_status": {
+        "name": "Küchenstatus",
+        "state": {
+          "prepare": "Vorbereiten",
+          "start": "Gestartet",
+          "running": "Läuft",
+          "pause": "Pausiert",
+          "weighing": "Wiegen",
+          "preheating": "Vorheizen",
+          "step_done": "Schritt fertig",
+          "step_stop": "Schritt gestoppt",
+          "stop": "Gestoppt",
+          "recipe_stop": "Rezept gestoppt",
+          "finished": "Kochen beendet"
+        },
+        "state_attributes": {
+          "recipe": {
+            "name": "Rezept"
+          },
+          "step": {
+            "name": "Schritt"
+          },
+          "steps": {
+            "name": "Schritte insgesamt"
+          },
+          "instruction": {
+            "name": "Anweisung"
+          },
+          "remaining_seconds": {
+            "name": "Restzeit (s)"
+          },
+          "elapsed_seconds": {
+            "name": "Verstrichene Zeit (s)"
+          },
+          "direction": {
+            "name": "Drehrichtung"
+          },
+          "last_usable_at": {
+            "name": "Letzte Gerätemeldung"
+          }
         }
       }
     },

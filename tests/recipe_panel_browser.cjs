@@ -1,0 +1,81 @@
+// Run with Playwright available to Node and CHROME_FOR_TESTING pointing to its binary.
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const { test } = require("node:test");
+const { chromium } = require("playwright");
+
+for (const language of ["en", "de"]) {
+  test("recipe panel account, device and generation binding: " + language, async t => {
+    const browser = await chromium.launch({executablePath:process.env.CHROME_FOR_TESTING});
+    t.after(() => browser.close());
+    const page = await browser.newPage({viewport:{width:language === "de" ? 390 : 1280,height:800}});
+    await page.route("**/*", route => {
+      const url = new URL(route.request().url());
+      if (url.host !== "panel.test") return route.abort();
+      if (["/recipes.js", "/kitchen.js"].includes(url.pathname)) {
+        return route.fulfill({path:path.join(__dirname, "../custom_components/monsieur_cuisine/www", url.pathname),
+          contentType:"text/javascript"});
+      }
+      return route.fulfill({contentType:"text/html",body:'<mc-recipe-panel></mc-recipe-panel><script type="module" src="/recipes.js"></script>'});
+    });
+    await page.goto("https://panel.test/");
+    await page.evaluate(() => customElements.whenDefined("mc-recipe-panel"));
+    await page.evaluate(lang => {
+      const smart = id => ({id, name:id, sensor:"sensor." + id});
+      window.calls = [];
+      window.panel = document.querySelector("mc-recipe-panel");
+      window.ha = {language:lang,user:{id:"user1"}, states:{
+        "sensor.one":{state:"accepted", attributes:{recipe_id:3, title:"Soup",started:1}},
+        "sensor.two":{state:"idle",attributes:{}}},
+        callWS:async req => {
+          calls.push(req);
+          if (req.action === "accounts") return [
+            {id:"A",name:"CY",write:true,devices:[smart("one"),smart("two")]},
+            {id:"B",name:"DE",write:true,devices:[smart("two")]}];
+          if (req.action === "search") return {items:[{id:3,title:req.account === "A" ? "Soup" : "Brot",
+            status:"private-publish",image:"https://fixture.invalid/photo"}],total:1};
+          if (req.action === "preview") return {preview:"Soup: mix", token:"frozen"};
+          if (req.type === "call_service") return new Promise(resolve => {
+            window.sent = () => resolve({response:{started:2,status:"awaiting_confirmation"}});
+          });
+          throw new Error("Unexpected request");
+        }};
+      panel.hass = ha;
+    }, language);
+    const el = id => page.locator("#" + id);
+    assert.equal(await el("content").isVisible(), false);
+    await el("account").selectOption("A");
+    assert.equal(await el("items").locator("img").getAttribute("src"), "https://fixture.invalid/photo");
+    await el("items").getByRole("button").click();
+    assert.equal(await el("open").isDisabled(), true);
+    await el("device").selectOption("one");
+    const previous = language === "de" ? "Frühere Anfrage" : "Previous request";
+    assert.match(await el("status").textContent(), new RegExp(previous));
+    await el("open").click();
+    assert.equal(await el("open").isDisabled(), true);
+    assert.doesNotMatch(await el("status").textContent(), /accepted|bestätigt/i);
+    await page.evaluate(() => sent());
+    await page.waitForFunction(() => !panel.busy);
+    assert.match(await el("status").textContent(), /confirm|bestätigen/i);
+    assert.equal(await el("open").isDisabled(), true);
+    await page.evaluate(() => {
+      ha.states["sensor.one"] = {state:"accepted",attributes:{recipe_id:3,title:"Soup",started:2}};
+      panel.hass = ha;
+    });
+    assert.match(await el("status").textContent(), /accepted|bestätigt/i);
+    await el("device").selectOption("two");
+    assert.equal(await el("status").textContent(), "");
+    await el("url").fill("https://fixture.invalid/soup");
+    await el("import").getByRole("button").click();
+    assert.equal(await el("save").isVisible(), true);
+    await el("account").selectOption("B");
+    assert.equal(await el("device").inputValue(), "two");
+    assert.equal(await el("save").isVisible(), false);
+    assert.equal(await el("url").inputValue(), "");
+    assert.equal(await el("preview").textContent(), "");
+    assert.equal(await el("items").textContent(), "Brot");
+    const sends = await page.evaluate(() => calls.filter(req => req.type === "call_service"));
+    assert.deepEqual(sends.map(s => s.service_data), [
+      {config_entry_id:"A",device_id:"one",recipe_id:3,connect_if_needed:false}]);
+  });
+}

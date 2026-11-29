@@ -1,4 +1,5 @@
 """Run separately from the stubbed unit suite, with Home Assistant Core installed."""
+import asyncio
 import base64
 import json
 import sys
@@ -168,6 +169,7 @@ class CyprusAccount(IsolatedAsyncioTestCase):
             event_timestamp=int(datetime.now(UTC).timestamp()),
         ))
         result = await service(DOMAIN, SERVICE_OPEN_RECIPE, {"recipe_id": 17}, blocking=True, return_response=True)
+        self.assertEqual(result.pop("started"), self.runtime[DATA_LIVE].recipe_requests.by_device["test-smart"].started)
         self.assertEqual(result, {"recipe_id": 17, "title": "Fixture recipe", "status": "awaiting_confirmation"})
         with self.assertRaises(HomeAssistantError):
             await service(DOMAIN, SERVICE_OPEN_RECIPE, {"recipe_id": 17}, blocking=True)
@@ -286,9 +288,55 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.assertEqual([body["Command"] for body, _ in self.device_calls], ["CONNECT", "CONNECT", "EXECUTE"])
         self.runtime[DATA_LIVE].recipe_requests.close()
 
+    async def test_kitchen_entities_publish_freshness_without_new_frames(self):
+        from custom_components.monsieur_cuisine.binary_sensor import McCloudConnection
+        from custom_components.monsieur_cuisine.sensor import McKitchenStatus
+
+        self.devices = [{"id": "smart", "modelName": "MC3.0", "iotConnectionStatus": "DISCONNECT"}]
+        poll = self.runtime["coordinator"]
+        await poll.async_refresh()
+        live = self.runtime[DATA_LIVE]
+        kitchen = McKitchenStatus(live, "smart")
+        other = McKitchenStatus(live, "other")
+        connection = McCloudConnection(poll, "smart", live)
+        updates = []
+        unsubscribe = live.async_add_listener(lambda: updates.append(kitchen.available))
+        self.addCleanup(unsubscribe)
+        self.addAsyncCleanup(live.async_stop)
+        with patch("custom_components.monsieur_cuisine.coordinator.LIVE_STALE_AFTER",
+                   timedelta(milliseconds=20)):
+            live._verarbeiten(DeviceStatus(device_id="smart", extra_info=json.dumps({
+                "commandType": "running", "remainingTime": 20000, "isUpwardTimer": False})))
+            self.assertEqual(kitchen.extra_state_attributes["remaining_seconds"], 20)
+            self.assertFalse(other.available)
+            self.assertTrue(connection.is_on)
+            live._verarbeiten(DeviceStatus(device_id="smart", extra_info=json.dumps({
+                "commandType": "step_done", "remainingTime": 20000, "isUpwardTimer": False})))
+            self.assertEqual(kitchen.native_value, "step_done")
+            self.assertNotIn("remaining_seconds", kitchen.extra_state_attributes)
+            await asyncio.sleep(.05)
+        self.assertEqual(updates, [True, True, False])
+        self.assertIsNone(connection.is_on)
+        self.assertIsNotNone(connection.extra_state_attributes["last_usable_at"])
+
+    async def test_notification_blueprint_native_inputs(self):
+        from homeassistant.components.automation.config import AUTOMATION_BLUEPRINT_SCHEMA
+        from homeassistant.components.blueprint.models import Blueprint, BlueprintInputs
+        from homeassistant.util.yaml import load_yaml
+
+        path = Path(__file__).resolve().parents[1] / "blueprints/automation/monsieur_cuisine/koch_benachrichtigung.yaml"
+        raw = await self.hass.async_add_executor_job(load_yaml, str(path))
+        blueprint = Blueprint(raw, schema=AUTOMATION_BLUEPRINT_SCHEMA, expected_domain="automation")
+        inputs = BlueprintInputs(blueprint, {"use_blueprint": {"input": {
+            "kochzustand": "sensor.cook_state", "dienst": "notify.test"}}})
+        inputs.validate()
+        config = inputs.async_substitute()
+        self.assertEqual(config["variables"]["v_language"], "auto")
+        self.assertEqual(config["triggers"][0]["entity_id"], "sensor.cook_state")
+
     async def test_english_mode_display_preserves_legacy_state_keys(self):
         live = self.runtime[DATA_LIVE]
-        live.data = DeviceLiveStatus(device_mode="dämpfen")
+        live.data["fixture"] = DeviceLiveStatus(device_mode="dämpfen")
         english = McLiveMode(live, "fixture", english=True)
         self.assertEqual(english.native_value, "steam")
         self.assertEqual(McLiveMode(live, "fixture").native_value, "dämpfen")
@@ -336,6 +384,84 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         await account.async_refresh()
         self.assertTrue(todo.available)
         self.assertEqual(todo.todo_items, [])
+
+    async def test_panel_frozen_preview_and_recovery_after_lost_reply(self):
+        from inspect import unwrap
+        from homeassistant.core import Context
+        from custom_components.monsieur_cuisine.recipe_panel import panel_command
+
+        connection = Mock()
+        connection.user = Mock(is_admin=True, id="panel-user")
+        connection.context.return_value = Context(user_id=connection.user.id)
+        self.hass.auth = Mock()
+        self.hass.auth.async_get_user = AsyncMock(return_value=connection.user)
+        self.runtime["coordinator"].async_request_refresh = AsyncMock()
+
+        async def command(action, **values):
+            await unwrap(panel_command)(self.hass, connection, {
+                "id": 1, "account": self.entry.entry_id, "query": "", "page": 1,
+                "action": action, **values})
+            return connection.send_result.call_args.args[1]
+
+        url = str(self.server.make_url("/soup"))
+        preview = await command("preview", url=url)
+        self.assertIn("Soup", preview["preview"])
+        self.assertFalse(self.writes)
+        result = await command("save", token=preview["token"])
+        self.assertEqual(result["recipe_id"], 123)
+        with self.assertRaises(HomeAssistantError):
+            await command("save", token=preview["token"])
+        self.assertEqual([r[1] for r in self.requests].count("/soup"), 1)
+        self.assertEqual(len(self.writes), 1)
+        preview = await command("preview", url=url)
+        with patch.object(self.runtime["client"], "create_recipe", side_effect=TimeoutError):
+            with self.assertRaises(TimeoutError):
+                await command("save", token=preview["token"])
+        # Recreate the Store object as after an integration restart.
+        self.hass.data.pop(DOMAIN + "_draft_journals")
+        state = await command("search")
+        self.assertEqual(state["pending"]["title"], "Soup")
+        another = await command("preview", url=url)
+        with self.assertRaises(HomeAssistantError):
+            await command("save", token=another["token"])
+        with self.assertRaises(HomeAssistantError):
+            await command("recover", token="old")
+        self.assertNotIn("token", state["pending"])
+        review = await command("search", query="Soup")
+        await command("recover", token=review["pending"]["token"])
+        self.assertIsNone((await command("search"))["pending"])
+        self.assertEqual(len(self.writes), 1)
+
+    async def test_panel_private_account_access_and_media(self):
+        from inspect import unwrap
+        from homeassistant.exceptions import Unauthorized
+        from custom_components.monsieur_cuisine.recipe_panel import _summary, panel_command
+
+        image = "https://example.invalid/cover"
+        for field in ({"landscapeMedia": {"url": image}}, {"landscape": image}, image):
+            self.assertEqual(_summary({"thumbnail":field})["image"], image)
+        self.assertIsNone(_summary({"thumbnail":{"landscapeMedia":{"url":"javascript:alert(1)"}}})["image"])
+        connection = Mock()
+        connection.user.is_admin = False
+        permissions = connection.user.permissions
+        permissions.check_entity.side_effect = lambda entity, policy: policy == "read"
+        registry = Mock()
+        registry.async_get_entity_id.return_value = "sensor.own"
+        with patch("custom_components.monsieur_cuisine.recipe_panel.er.async_get", return_value=registry):
+            command = unwrap(panel_command)
+            await command(self.hass, connection, {"id":1, "action":"accounts"})
+            [account] = connection.send_result.call_args.args[1]
+            self.assertEqual(account["id"], self.entry.entry_id)
+            self.assertFalse(account["write"])
+            with self.assertRaises(Unauthorized):
+                await command(self.hass, connection, {"id":2,"action":"save","account":self.entry.entry_id})
+            permissions.check_entity.side_effect = lambda *_: False
+            await command(self.hass, connection, {"id":3,"action":"accounts"})
+            self.assertEqual(connection.send_result.call_args.args[1], [])
+            before = len(self.requests)
+            with self.assertRaises(Unauthorized):
+                await command(self.hass, connection, {"id":4,"action":"search","account":self.entry.entry_id})
+            self.assertEqual(len(self.requests), before)
 
     async def test_service_preview_write_and_explicit_account(self):
         service = self.hass.services.async_call

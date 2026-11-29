@@ -10,6 +10,8 @@ Ergebnis ist immer ein Vorschlag: unsichere Stellen landen in recipe.warnings.
 from __future__ import annotations
 
 import re
+from decimal import Decimal
+from fractions import Fraction
 
 from .models import (
     MAX_DESCRIPTION,
@@ -33,8 +35,26 @@ _TOKEN = rf"(?:{_TIME}|{_TEMP}|{_DIR}|{_SPEED})"
 _SEPARATOR = r"(?:\s*/\s*|\s*,\s*(?:(?:at|on|for|in)\s+)?|\s+(?:at|on|for|in)\s+)"
 _CHAIN = re.compile(rf"(?<!\w){_TOKEN}(?:{_SEPARATOR}{_TOKEN})*(?!\w)", re.IGNORECASE)
 
-_SCALE = re.compile(r"(\d+)\s*g\b[^.]*?\b(einwiegen|abwiegen|einwägen|abwägen)", re.IGNORECASE)
-_EN_SCALE = re.compile(r"\bweigh(?:\s+out)?\s+(\d+)\s*(?:g|grams?)\b", re.IGNORECASE)
+_NUMBER = r"(?:(?:\d+\s+)?\d+/\d+|\d+(?:[.,]\d+)?)"
+_MASS = rf"(?P<amount>{_NUMBER})\s*(?P<unit>kg|g|grams?|gramm)\b"
+_SCALE = re.compile(rf"(?<![\w.,/+\-]){_MASS}[^.!?]*?\b(?:einwiegen|abwiegen|einwägen|abwägen)", re.I)
+_EN_SCALE = re.compile(rf"\bweigh(?:\s+out)?\s+{_MASS}", re.I)
+
+
+def _scale_grams(sentence: str) -> int | None:
+    text = sentence.translate(_FRACTIONS)
+    match = _EN_SCALE.search(text) or _SCALE.search(text)
+    if not match:
+        return None
+    # Additional quantities or negation make the intended scale target ambiguous.
+    outside = text[:match.start("amount")] + text[match.end("amount"):]
+    if re.search(r"\d|\b(?:nicht|kein\w*|not|never|about|ca|etwa|circa|ungefähr|approximately|up to|bis zu)\b", outside, re.I):
+        return None
+    try:
+        grams = _quantity(match["amount"]) * (1000 if match["unit"].lower() == "kg" else 1)
+    except (ValueError, ZeroDivisionError):
+        return None
+    return int(grams) if grams.denominator == 1 and grams > 0 else None
 
 
 def parse_setting(chain: str, warnings: list[str] | None = None, *, language: str = "de-DE") -> MachineSetting | None:
@@ -226,12 +246,12 @@ def translate_step(text: str, warnings: list[str], *, language: str = "de-DE") -
                 # Hinweis gehört zum vorherigen Maschinenschritt
                 last.description = f"{last.description} {sentence}".strip()
                 continue
-            scale = _SCALE.search(sentence) or _EN_SCALE.search(sentence)
-            if scale:
+            grams = _scale_grams(sentence)
+            if grams is not None:
                 flush()
                 desc = _clean(sentence)
                 steps.append(Step(title=make_title(desc), description=desc[:MAX_DESCRIPTION],
-                                  setting=MachineSetting(mode="scale", weight=int(scale.group(1)))))
+                                  setting=MachineSetting(mode="scale", weight=grams)))
             else:
                 pending.append(sentence)
             continue
@@ -279,14 +299,22 @@ def map_ingredient(name: str, amount: float | str | None, unit: str | None, *, l
 
     Unbekannte Einheiten (ml, Päckchen, Dose …) wandern in Klammern an den Namen.
     """
-    amt = _fmt_amount(amount)
     u = (unit or "").strip()
     units = _EN_UNITS if language.startswith("en") else _UNIT_MAP
     key = u.lower() if u.lower() in units else u.lower().rstrip(".")
+    amt = ""
+    if amount is not None and str(amount).strip():
+        try:
+            quantity = _quantity(str(amount).translate(_FRACTIONS))
+            if key == "kg":
+                quantity *= 1000
+            amt = _decimal_amount(quantity)
+        except (ValueError, ZeroDivisionError):
+            return Ingredient(name=" ".join(str(v).strip() for v in (amount, u, name) if v))
     if not u:
         return Ingredient(name=name.strip(), amount=amt, unit="")
     if key == "kg" and amt:
-        return Ingredient(name=name.strip(), amount=_fmt_amount(_to_float(amt) * 1000), unit="g")
+        return Ingredient(name=name.strip(), amount=amt, unit="g")
     if key in units:
         return Ingredient(name=name.strip(), amount=amt, unit=units[key])
     return Ingredient(name=f"{name.strip()} ({u})", amount=amt, unit="")
@@ -303,28 +331,22 @@ def parse_ingredient_line(line: str, *, language: str = "de-DE") -> Ingredient:
         # kein Einheitswort, sondern Teil des Namens ("2 Eier")
         name = f"{unit} {name}"
         unit = None
-    try:
-        return map_ingredient(name, amount, unit, language=language)
-    except (ValueError, ZeroDivisionError):
-        return Ingredient(name=line)
+    ingredient = map_ingredient(name, amount, unit, language=language)
+    return ingredient if ingredient.amount else Ingredient(name=line)
 
 
-def _to_float(v: str) -> float:
-    return float(str(v).replace(",", ".").split("-")[0].strip())
+def _quantity(value: str) -> Fraction:
+    parts = value.strip().replace(",", ".").split()
+    if len(parts) == 2 and parts[0].isdigit() and re.fullmatch(r"\d+/\d+", parts[1]):
+        return Fraction(parts[0]) + Fraction(parts[1])
+    if len(parts) == 1 and re.fullmatch(r"[+-]?\d+(?:[.]\d+|/\d+)?", parts[0]):
+        return Fraction(parts[0])
+    raise ValueError("Ambiguous quantity")
 
 
-def _fmt_amount(v) -> str:
-    if v is None or v == "":
-        return ""
-    if isinstance(v, (int, float)):
-        f = float(v)
-    else:
-        s = str(v).strip()
-        if "/" in s:
-            whole, _, fraction = s.rpartition(" ")
-            a, b = fraction.split("/", 1)
-            f = float(whole or 0) + float(a) / float(b)
-        else:
-            f = _to_float(s)  # bei Spannen ("1-2") zählt der erste Wert
-    # Der Editor nutzt ein Zahlenfeld → Dezimalpunkt
-    return str(int(f)) if f == int(f) else f"{f:.2f}".rstrip("0").rstrip(".")
+def _decimal_amount(quantity: Fraction) -> str:
+    # An editor number must represent the source quantity exactly.
+    decimal = Decimal(quantity.numerator) / Decimal(quantity.denominator)
+    if Fraction(decimal) != quantity:
+        raise ValueError("Quantity cannot be represented exactly")
+    return format(decimal, "f")
