@@ -414,6 +414,18 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         for query in ("lang", "langos", "LÁNGOS"):
             matches = await command("search", query=query)
             self.assertIn((99, "Classic lángos"), [(r["id"], r["title"]) for r in matches["items"]])
+        original = shopping["shoppingListRecipes"][0]
+        extra = [{"recipe": {"id": n, "name": f"Soup {n:02}", "duration": 25}} for n in range(1, 34)]
+        shopping["shoppingListRecipes"].extend(extra + [extra[0]])
+        try:
+            first = await command("search", query="soup")
+            second = await command("search", query="soup", page=2)
+            self.assertEqual(first["total"], 33)
+            self.assertEqual(len(first["items"]), 30)
+            self.assertEqual([r["id"] for r in second["items"]], [31,32,33])
+            self.assertEqual(first["items"][0]["duration"], 25)
+        finally:
+            shopping["shoppingListRecipes"] = [original]
         groups = await command("shopping")
         self.assertEqual(groups["recipes"][0]["name"], "Classic lángos")
         url = str(self.server.make_url("/soup"))

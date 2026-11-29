@@ -52,6 +52,7 @@ To import a web recipe, paste its link, review the preview and choose **Save as 
 | Diagnostic *Cloud connection* | ✅ Latest status from the cloud device list, normally refreshed every 15 minutes. Cooking updates arrive separately. |
 | Sign-in (Lidl login directly in Home Assistant) | ✅ setup dialog |
 | **Live cooking status** (cooking state, mode, target temperature, speed, remaining time, recipe & step, preheating, scale) | ✅ via the cloud (gRPC push), decoded – for the MC Smart |
+| **Recipe navigation** | Search your recipes, shopping list and weekly planner by title. Select a result to see its source and available serving or time information. Back returns to your selection. |
 | **Shopping list** as a to-do list, **weekly planner** as a calendar | ✅ read-only (ticking/adding still to come) |
 | **Finish a personal recipe with a picture** | Add the picture to the draft and save it privately on the Monsieur Cuisine website. Image upload from Home Assistant is pending. |
 

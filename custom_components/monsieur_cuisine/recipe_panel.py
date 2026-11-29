@@ -64,7 +64,7 @@ def _devices(hass, user, entry, runtime):
     return result
 
 
-def _summary(recipe):
+def _summary(recipe, source='own'):
     # The private API returns thumbnail.landscapeMedia.url. Catalogue cards
     # can use thumbnail.landscape or a direct thumbnail URL.
     image = None
@@ -76,7 +76,11 @@ def _summary(recipe):
         if isinstance(candidate, str) and candidate.startswith("https://"):
             image = candidate
             break
-    return {"id": recipe.get("id"), "title": recipe.get("title") or recipe.get("name"),
+    size = recipe.get("servingSize") or next(iter(recipe.get("servingSizes") or []), {})
+    return {"source": source, "duration": recipe.get("duration"),
+            "serving": size.get("amount") if isinstance(size, dict) else None,
+            "unit": size.get("servingUnit") if isinstance(size, dict) else None,
+            "id": recipe.get("id"), "title": recipe.get("title") or recipe.get("name"),
             "image": image,
             "status": recipe.get("status")}
 
@@ -91,7 +95,7 @@ def _journal(hass, entry_id):
 
 @websocket_api.websocket_command({
     vol.Required("type"): COMMAND,
-    vol.Required("action"): vol.In(("accounts", "shopping", "search", "preview", "save", "recover")),
+    vol.Required("action"): vol.In(("accounts", "shopping", "planner", "search", "preview", "save", "recover")),
     vol.Optional("account"): str, vol.Optional("query", default=""): vol.All(str, vol.Length(max=200)),
     vol.Optional("page", default=1): vol.All(int, vol.Range(min=1)),
     vol.Optional("url"): str, vol.Optional("token"): str,
@@ -131,7 +135,23 @@ async def panel_command(hass, connection, msg):
             can_read_list = entity and user.permissions.check_entity(entity, POLICY_READ)
         if can_read_list:
             shopping = (runtime["account"].data or {}).get("shopping")
-    if action == "shopping":
+    planner = None
+    if action in ("planner", "search"):
+        can_read_plan = user.is_admin
+        if not can_read_plan:
+            entity = er.async_get(hass).async_get_entity_id("calendar", DOMAIN, f"{account}_weekly_planner")
+            can_read_plan = entity and user.permissions.check_entity(entity, POLICY_READ)
+        if can_read_plan:
+            planner = (runtime["account"].data or {}).get("planner")
+    if action == "planner":
+        if not can_read_plan:
+            raise Unauthorized
+        if planner is None:
+            raise HomeAssistantError("planner_unavailable")
+        result = sorted([{"day": str(row["plannedTime"])[:10],
+                          "title": (row.get("recipe") or {}).get("name") or ""}
+                         for row in planner if row.get("plannedTime")], key=lambda item: item["day"])
+    elif action == "shopping":
         if not can_read_list:
             raise Unauthorized
         if shopping is None:
@@ -142,27 +162,44 @@ async def panel_command(hass, connection, msg):
                     for name, items in groups]
         result = {"categories": serialize(categories), "recipes": serialize(recipes)}
     elif action == "search":
+        needle = search_key(msg["query"])
+        page = msg["page"]
         try:
-            data = await runtime["client"].list_own_recipes(query=msg["query"], page=msg["page"], size=30)
+            data = await runtime["client"].list_own_recipes(query="", page=1 if needle else page, size=30)
+            items = [_summary(r) for r in data["recipes"]]
+            total = data["total"]
+            if needle:
+                for number in range(2, (total + 29) // 30 + 1):
+                    batch = await runtime["client"].list_own_recipes(query="", page=number, size=30)
+                    items.extend(_summary(r) for r in batch["recipes"])
+                    if not batch["recipes"]:
+                        break
         except (McApiError, aiohttp.ClientError, TimeoutError) as err:
             raise HomeAssistantError("recipe_list_unavailable") from err
-        items = [_summary(r) for r in data["recipes"]]
-        needle = search_key(msg["query"])
-        if needle and shopping and msg["page"] == 1:
-            seen = {str(r["id"]) for r in items}
-            for entry in shopping.get("shoppingListRecipes") or []:
-                recipe = _summary(entry.get("recipe") or {})
-                rid = str(recipe["id"])
-                if recipe["id"] and rid not in seen and needle in search_key(recipe["title"] or ""):
-                    items.append(recipe)
-                    seen.add(rid)
+        if needle:
+            for source, entries in (("shopping", (shopping or {}).get("shoppingListRecipes")), ("planner", planner)):
+                for entry in entries or []:
+                    items.append(_summary(entry.get("recipe") or {}, source))
+            matched = {}
+            for item in items:
+                title = search_key(item["title"] or "")
+                if item["id"] and all(word in title for word in needle.split()):
+                    existing = matched.setdefault(str(item["id"]), item)
+                    for field in ("image", "duration", "serving", "unit"):
+                        if not existing.get(field):
+                            existing[field] = item.get(field)
+            ordered = sorted(matched.values(), key=lambda item: (
+                search_key(item["title"]) != needle, not search_key(item["title"]).startswith(needle),
+                search_key(item["title"]), str(item["id"])))
+            total = len(ordered)
+            items = ordered[(page - 1) * 30:page * 30]
         pending = await journal.async_load()
         review = None
         if pending:
             review = {"title": pending["title"]}
             if msg["query"].strip() == pending["title"].strip() and account_allowed(hass, user, account, POLICY_CONTROL):
                 review["token"] = pending["token"]
-        result = {"items": items, "total": data["total"],
+        result = {"items": items, "total": total,
                   "pending": review}
     elif action == "preview":
         preview = await send({"url": msg["url"], "dry_run": True})

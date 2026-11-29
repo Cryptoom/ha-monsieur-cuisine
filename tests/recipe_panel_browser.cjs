@@ -33,11 +33,12 @@ for (const language of ["en", "de"]) {
           if (req.action === "accounts") return [
             {id:"A",name:"CY",write:true,devices:[smart("one"),smart("two")]},
             {id:"B",name:"DE",write:true,devices:[smart("two")]}];
+          if (req.action === "planner") return [{day:"2026-11-30",title:"Weekly soup"}];
           if (req.action === "shopping") return {
             categories:[{name:"Vegetables",items:[{text:"540 g onions",done:false}]}],
             recipes:[{name:"Classic lángos",items:[{text:"100 g milk",done:false}]}]};
-          if (req.action === "search") return {items:[{id:3,title:req.account === "A" ? "Soup" : "Brot",
-            status:"private-publish",image:"https://fixture.invalid/photo"}],total:1};
+          if (req.action === "search") return {items:[...(req.account === "A" ? [{id:2,title:"Pumpkin soup",source:"shopping",duration:35}] : []),{id:3,title:req.account === "A" ? "Soup" : "Brot",
+            status:"private-publish",image:"https://fixture.invalid/photo"}],total:req.account === "A" ? 2 : 1};
           if (req.action === "preview") return {preview:"Soup: mix", token:"frozen"};
           if (req.type === "call_service") return new Promise(resolve => {
             window.sent = () => resolve({response:{started:2,status:"awaiting_confirmation"}});
@@ -50,12 +51,26 @@ for (const language of ["en", "de"]) {
     assert.equal(await el("content").isVisible(), false);
     await el("account").selectOption("A");
     assert.equal(await el("items").locator("img").getAttribute("src"), "https://fixture.invalid/photo");
-    await el("items").getByRole("button").click();
+    assert.match(await el("items").locator("small").first().textContent(), /35 min/);
+    await el("query").fill("soup");
+    await el("find").getByRole("button").click();
+    await el("items").getByRole("button").nth(1).click();
     assert.equal(await el("open").isDisabled(), true);
-    await el("shopping").locator(":scope > summary").click();
+    await page.locator("[data-page=shopping]").click();
     await el("groups").getByText("540 g onions", {exact:false}).waitFor();
     await el("group").selectOption("recipes");
     await el("groups").getByText("Classic lángos").waitFor();
+    await page.locator("[data-page=planner]").click();
+    await el("days").getByText(/Weekly soup/).waitFor();
+    await el("return").click();
+    assert.equal(await el("group").inputValue(), "recipes");
+    await el("return").click();
+    assert.equal(await el("query").inputValue(), "soup");
+    assert.equal(await el("items").locator("[aria-pressed=true] strong").textContent(), "Soup");
+    for (const width of [360,390,768,1280,1440]) {
+      await page.setViewportSize({width,height:800});
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    }
     await el("device").selectOption("one");
     assert.equal(await el("kitchen").locator("#step").textContent(), language === "de" ? "Schritt 3 von 7" : "Step 3 of 7");
     assert.match(await el("kitchen").locator("#timer").textContent(), /1:05/);
@@ -96,7 +111,7 @@ for (const language of ["en", "de"]) {
     assert.equal(await el("save").isVisible(), false);
     assert.equal(await el("url").inputValue(), "");
     assert.equal(await el("preview").textContent(), "");
-    assert.equal(await el("items").textContent(), "Brot");
+    assert.equal(await el("items").locator("strong").textContent(), "Brot");
     const sends = await page.evaluate(() => calls.filter(req => req.type === "call_service"));
     assert.deepEqual(sends.map(s => s.service_data), [
       {config_entry_id:"A",device_id:"one",recipe_id:3,connect_if_needed:false}]);

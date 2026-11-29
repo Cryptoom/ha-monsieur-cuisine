@@ -1,8 +1,13 @@
 import "./kitchen.js";
 
 const words = {
+  planner: ["Weekly planner", "Wochenplan"], own: ["Own recipe", "Eigenes Rezept"],
+  found: ["Results", "Treffer"], planEmpty: ["No planned recipes in the next 30 days.", "Keine geplanten Rezepte in den nächsten 30 Tagen."],
+  planner_unavailable: ["Weekly planner unavailable", "Wochenplan nicht verfügbar"],
   shopping: ["Shopping list", "Einkaufsliste"], categories: ["By category", "Nach Kategorie"],
   recipes: ["By recipe", "Nach Rezept"], other: ["Other", "Sonstiges"],
+  bought: ["Bought", "Gekauft"], needed: ["Still needed", "Noch offen"],
+  listEmpty: ["Your shopping list is empty.", "Deine Einkaufsliste ist leer."],
   shopping_unavailable: ["Shopping list unavailable", "Einkaufsliste nicht verfügbar"],
   account: ["Account", "Konto"], device: ["Smart", "Smart"], choose: ["Choose…", "Auswählen…"],
   title: ["Recipes", "Rezepte"], search: ["Search", "Suchen"], query: ["Recipe title", "Rezepttitel"],
@@ -115,25 +120,63 @@ class McRecipePanel extends HTMLElement {
         #items{display:grid;gap:6px;margin:12px 0} #items button{display:flex;align-items:center;gap:12px;text-align:start}
         #items [aria-pressed=true]{outline:2px solid var(--primary-color)} img{width:68px;height:52px;object-fit:cover}
         pre{white-space:pre-wrap;font:inherit} [hidden]{display:none!important} output{overflow-wrap:anywhere}
+        main{max-width:64rem} fieldset{max-width:100%}
+        #find,#import{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+        #find label,#import label{flex:1 1 14rem;margin:0}
+        #find button,#import button{margin:0}
+        #query,#url{display:block;margin-top:4px}
+        label:has(#switch){display:flex;align-items:center;gap:8px;min-height:44px}
+        summary{cursor:pointer;padding-block:12px;min-height:44px;box-sizing:border-box;
+          line-height:1.4;overflow-wrap:anywhere}
+        summary:focus-visible{outline:2px solid var(--primary-color,Highlight);outline-offset:2px}
+        #shopping>summary{font-size:1.15rem;font-weight:600}
+        #group{margin:4px 0 12px}
+        #groups details{border-top:1px solid var(--divider-color,#888)}
+        #groups summary{font-weight:600}
+        #groups ul{list-style:none;margin:0 0 8px;padding:0}
+        #groups li{display:flex;align-items:baseline;gap:10px;padding:6px 0;overflow-wrap:anywhere}
+        #groups li::before{content:"";border:1px solid currentColor;inline-size:0.65rem;
+          block-size:0.65rem;border-radius:50%;flex:none}
+        #groups li.done::before{background:currentColor}
+        #groups li.done span{text-decoration:line-through}
+        .sr{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
+        #views{display:flex;flex-wrap:wrap;gap:4px}
+        #views [aria-current=page]{font-weight:bold;border-color:var(--primary-color)}
+        #items small{display:block;color:var(--secondary-text-color);margin-top:4px}
+        #content[data-view]:not([data-view="title"]){display:block}
+        #content[data-view="title"]>#shoppingPane,#content[data-view="title"]>#planPane,
+        #content[data-view="shopping"]>:not(#shoppingPane),#content[data-view="planner"]>:not(#planPane){display:none}
+        @media(min-width:800px){#content{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);
+          gap:0 16px;align-items:start}#content>section:first-child{grid-column:1;grid-row:1}
+          #content>section:nth-child(2){grid-column:1;grid-row:2}
+          #content>section:has(#shopping){grid-column:2;grid-row:1}
+          mc-kitchen-view{grid-column:2;grid-row:1}}
+        @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
       </style>
       <header><ha-menu-button id="menu"></ha-menu-button><h1>Monsieur Cuisine</h1></header>
       <main><fieldset id="controls"><label>${this.t("account")} <select id="account"></select></label>
-      <div id="content" hidden><section><h2>${this.t("title")}</h2><label>${this.t("device")} <select id="device"></select></label>
+      <nav id="views" hidden><button id="return" type="button" hidden>‹ ${this.t("back")}</button>
+      ${["title","shopping","planner"].map(key => `<button type="button" data-page="${key}">${this.t(key)}</button>`).join("")}</nav>
+      <div id="content" data-view="title" hidden><section><h2>${this.t("title")}</h2><label>${this.t("device")} <select id="device"></select></label>
       <label><input id="switch" type="checkbox"> ${this.t("switch")}</label>
       <form id="find"><label>${this.t("query")}<input id="query" maxlength="200" type="search"></label><button>${this.t("search")}</button></form>
-      <div id="items"></div><button id="back">${this.t("back")}</button><button id="more">${this.t("more")}</button>
+      <output id="count" aria-live="polite"></output><div id="items"></div><button id="back">${this.t("back")}</button><button id="more">${this.t("more")}</button>
       <div><button id="open">${this.t("open")}</button></div><output id="status" aria-live="polite"></output></section>
       <section><form id="import"><label>${this.t("link")}<input type="url" required id="url"></label><button>${this.t("preview")}</button></form>
       <pre id="preview"></pre><button id="save" hidden>${this.t("save")}</button><p id="pending"></p>
-      <button id="compare" hidden>${this.t("compare")}</button><button id="reviewed" hidden>${this.t("reviewed")}</button></section><section><details id="shopping"><summary>${this.t("shopping")}</summary>
+      <button id="compare" hidden>${this.t("compare")}</button><button id="reviewed" hidden>${this.t("reviewed")}</button></section><section id="shoppingPane"><details id="shopping"><summary>${this.t("shopping")}</summary>
       <select id="group" aria-label="${this.t("shopping")}"><option value="categories">${this.t("categories")}</option><option value="recipes">${this.t("recipes")}</option></select>
-      <div id="groups"></div></details></section><mc-kitchen-view id="kitchen"></mc-kitchen-view></div></fieldset><output id="message" aria-live="polite"></output></main>`;
+      <div id="groups"></div></details></section><section id="planPane"><h2>${this.t("planner")}</h2><div id="days" aria-live="polite"></div></section><mc-kitchen-view id="kitchen"></mc-kitchen-view></div></fieldset><output id="message" aria-live="polite"></output></main>`;
     this.el("menu").hass = this.ha;
     this.el("account").onchange = () => this.run(() => this.changeAccount());
     this.el("device").onchange = () => { this.attempt = null;
       try { localStorage.setItem(this.preferenceKey(), this.el("device").value); } catch {}
       this.el("switch").checked = false;
       this.status(); };
+    this.el("views").querySelectorAll("[data-page]").forEach(button => {
+      button.onclick = () => this.navigate(button.dataset.page);
+    });
+    this.el("return").onclick = () => this.navigate(this.routeStack.pop() || "title", true);
     this.el("shopping").ontoggle = () => this.updateShopping();
     this.el("group").onchange = () => this.updateShopping();
     this.el("find").onsubmit = e => { e.preventDefault(); this.run(() => this.search(1)); };
@@ -153,6 +196,47 @@ class McRecipePanel extends HTMLElement {
       await this.search(1);
     });
   }
+  navigate(page, returning = false) {
+    const content = this.el("content"), previous = content.dataset.view;
+    const scroll = this.scrollContainer();
+    if (previous !== page) {
+      this.positions[previous] = scroll.scrollTop;
+      if (!returning) this.routeStack.push(previous);
+    }
+    content.dataset.view = page;
+    for (const button of this.el("views").querySelectorAll("[data-page]")) {
+      if (button.dataset.page === page) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    }
+    this.el("return").hidden = !this.routeStack.length;
+    this.el("shopping").open = page === "shopping";
+    if (page === "planner") this.loadPlanner();
+    scroll.scrollTop = this.positions[page] || 0;
+  }
+  scrollContainer() {
+    for (let el = this; el; el = el.parentElement || el.getRootNode().host) {
+      if (["scroll","auto"].includes(getComputedStyle(el).overflowY)) return el;
+    }
+    return document.scrollingElement;
+  }
+  async loadPlanner() {
+    const account = this.account.id, request = this.planRequest = Symbol();
+    const days = this.el("days");
+    days.replaceChildren();
+    try {
+      const rows = await this.ws("planner", {account});
+      if (this.planRequest !== request || this.account?.id !== account) return;
+      if (!rows.length) days.textContent = this.t("planEmpty");
+      for (const row of rows) {
+        const line = document.createElement("p");
+        const date = new Date(row.day + "T12:00:00");
+        line.textContent = date.toLocaleDateString(this.ha.language, {weekday:"short", month:"short", day:"numeric"}) + " · " + row.title;
+        days.append(line);
+      }
+    } catch {
+      if (this.planRequest === request && this.account?.id === account) days.textContent = this.t("planner_unavailable");
+    }
+  }
   clearPreview() {
     this.previewToken = null; this.el("preview").textContent = ""; this.el("save").hidden = true;
   }
@@ -162,7 +246,12 @@ class McRecipePanel extends HTMLElement {
   async changeAccount() {
     this.account = this.accounts.find(a => a.id === this.el("account").value);
     this.pending = this.selected = this.attempt = null;
-    this.el("shopping").open = false;
+    this.routeStack = [];
+    this.positions = {};
+    this.el("content").dataset.view = "title";
+    this.el("views").hidden = !this.account;
+    this.el("days").replaceChildren();
+    this.navigate("title");
     this.shoppingSnapshot = null;
     this.el("groups").replaceChildren();
     this.clearPreview();
@@ -189,6 +278,7 @@ class McRecipePanel extends HTMLElement {
     this.el("more").hidden = page * 30 >= result.total;
     const items = this.el("items");
     items.replaceChildren();
+    this.el("count").textContent = this.t("found") + ": " + result.total;
     if (!result.items.length) items.textContent = this.t("empty");
     this.pending = result.pending;
     for (const recipe of result.items) {
@@ -198,7 +288,16 @@ class McRecipePanel extends HTMLElement {
         img.loading = "lazy"; img.alt = ""; img.referrerPolicy = "no-referrer"; img.src = recipe.image;
         button.append(img);
       }
-      button.append(recipe.title + (recipe.status === "draft" ? " · " + this.t("draft") : ""));
+      const details = document.createElement("span"), title = document.createElement("strong"), meta = document.createElement("small");
+      title.textContent = recipe.title;
+      const fields = [this.t(recipe.source || "own")];
+      if (recipe.duration) fields.push(recipe.duration + " min");
+      if (recipe.serving) fields.push([recipe.serving, typeof recipe.unit === "string" ? recipe.unit : ""].join(" ").trim());
+      if (recipe.status === "draft") fields.push(this.t("draft"));
+      if (result.items.some(other => other !== recipe && other.title === recipe.title)) fields.push("#" + recipe.id);
+      meta.textContent = fields.join(" · ");
+      details.append(title, meta);
+      button.append(details);
       if (this.pending && recipe.status === "draft") button.append(" · #" + recipe.id);
       button.setAttribute("aria-pressed", "false");
       button.onclick = () => {
@@ -226,20 +325,38 @@ class McRecipePanel extends HTMLElement {
       const snapshot = JSON.stringify([mode, data[mode]]);
       if (snapshot === this.shoppingSnapshot) return;
       this.shoppingSnapshot = snapshot;
+      const groups = this.el("groups");
+      const previous = new Map(Array.from(groups.children, el => [el.dataset.key, el.open]));
+      const focused = this.shadowRoot.activeElement?.closest("#groups details")?.dataset.key;
+      const repeats = new Map();
       const sections = data[mode].map(group => {
         const section = document.createElement("details");
-        section.open = true;
+        const occurrence = repeats.get(group.name) || 0;
+        repeats.set(group.name, occurrence + 1);
+        const key = JSON.stringify([mode, group.name, occurrence]);
+        section.dataset.key = key;
+        section.open = previous.get(key) ?? true;
         const title = document.createElement("summary");
         title.textContent = group.name || this.t("other");
         section.append(title);
+        const list = document.createElement("ul");
+        section.append(list);
         for (const item of group.items) {
-          const row = document.createElement("p");
-          row.textContent = (item.done ? "☑ " : "☐ ") + item.text;
-          section.append(row);
+          const row = document.createElement("li");
+          row.classList.toggle("done", item.done);
+          const status = document.createElement("small");
+          status.className = "sr";
+          status.textContent = this.t(item.done ? "bought" : "needed") + " · ";
+          const label = document.createElement("span");
+          label.textContent = item.text;
+          row.append(status, label);
+          list.append(row);
         }
         return section;
       });
-      this.el("groups").replaceChildren(...sections);
+      groups.replaceChildren(...sections);
+      if (!sections.length) groups.textContent = this.t("listEmpty");
+      if (focused) sections.find(s => s.dataset.key === focused)?.firstElementChild.focus({preventScroll:true});
     } catch {
       if (request === this.shoppingRequest && account === this.account?.id) {
         this.shoppingSnapshot = null;

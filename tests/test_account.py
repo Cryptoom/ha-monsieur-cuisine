@@ -187,3 +187,10 @@ def test_category_amounts_and_original_recipe_rows():
     assert [(r.summary, r.ticked) for r in categories[0][1]] == [
         ("540 g + 1/2 cup onions", False), ("2 g onions", True)]
     assert [len(rows) for _, rows in recipes] == [2, 3]
+
+
+def test_combined_quantities_for_display():
+    from mcbridge.account import _amount_label
+    assert _amount_label([{}, {}]) == ""
+    assert _amount_label([{"amount":"2","unit":"g"}, {}]) == "2 g + …"
+    assert _amount_label([{"amount":"2","unit":"tsp"}, {"amount":"¼","unit":"tsp"}]) == "2 1/4 tsp"

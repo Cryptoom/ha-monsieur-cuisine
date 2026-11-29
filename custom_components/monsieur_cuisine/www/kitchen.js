@@ -27,7 +27,7 @@ class McKitchenView extends HTMLElement {
       </style>
       <section hidden><h2></h2><strong></strong><p id="recipe"></p><p id="step"></p>
       <p id="instruction"></p><p id="timer"></p><small id="last"></small></section>
-      <nav><a href="/todo"></a><a href="/calendar"></a></nav>`;
+`;
   }
 
   set view({hass, entity, diagnostic}) {
@@ -41,8 +41,6 @@ class McKitchenView extends HTMLElement {
     this.previous = {state, entity, language, timeZone, lastDeviceUpdate};
     const de = language.startsWith("de");
     const root = this.shadowRoot;
-    root.querySelector('a[href="/todo"]').textContent = de ? "Einkaufsliste" : "Shopping list";
-    root.querySelector('a[href="/calendar"]').textContent = de ? "Wochenplan" : "Weekly planner";
     root.querySelector("section").hidden = !entity;
     if (!entity) return;
 

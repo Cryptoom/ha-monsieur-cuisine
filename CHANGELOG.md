@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.1
+
+- Navigate between recipes, the grouped shopping list and the weekly planner. Back restores the previous panel view and its selection.
+- Search across accessible account sources with accent-insensitive matching, distinct results and serving or duration information when available.
+- Display combined fractional quantities as mixed numbers and omit missing quantities from unmeasured ingredients.
+
+
 All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.

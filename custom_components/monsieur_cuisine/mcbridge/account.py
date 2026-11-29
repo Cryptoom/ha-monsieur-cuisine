@@ -79,11 +79,19 @@ def _amount_label(rows):
             else:
                 raise ValueError
         except (ValueError, ZeroDivisionError):
-            parts.append(join_text(raw, unit) or "?")
+            parts.append(join_text(raw, unit))
             continue
         base, factor = {"kg": ("g", 1000), "l": ("ml", 1000)}.get(unit.casefold(), (unit.casefold(), 1))
         totals[base] = totals.get(base, 0) + value * factor
-    return " + ".join([join_text(n, u) for u, n in totals.items()] + parts)
+    labels = []
+    for unit, value in totals.items():
+        whole, remainder = divmod(value.numerator, value.denominator)
+        amount = f"{whole} {remainder}/{value.denominator}" if whole and remainder else str(value)
+        labels.append(join_text(amount, unit))
+    labels.extend(part for part in parts if part)
+    if labels and "" in parts:
+        labels.append("…")
+    return " + ".join(labels)
 
 
 def shopping_groups(shopping):
