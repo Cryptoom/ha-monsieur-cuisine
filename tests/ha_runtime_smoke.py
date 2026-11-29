@@ -87,6 +87,8 @@ class CyprusAccount(IsolatedAsyncioTestCase):
                                 "timestamp": 0, "user_id": 0} or token != "fixture-device-token":
                         return web.json_response({"code": 422}, status=400)
                     if self.connect_reply is not None:
+                        # Timestamp the simulated device response when the device receives CONNECT.
+                        self.connect_reply.event_timestamp = int(datetime.now(UTC).timestamp())
                         self.runtime[DATA_LIVE]._verarbeiten(self.connect_reply)
                     data = "OK"
                 else:
@@ -286,7 +288,6 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.assertEqual([body["Command"] for body, _ in self.device_calls], ["CONNECT"])
 
         self.connect_reply.app_connecting_id = "fixture"
-        self.connect_reply.event_timestamp = int(datetime.now(UTC).timestamp())
         result = await service(DOMAIN, SERVICE_OPEN_RECIPE, switch, blocking=True, return_response=True)
         self.assertEqual(result["connection"], "confirmed")
         self.assertEqual(result["status"], "awaiting_confirmation")
