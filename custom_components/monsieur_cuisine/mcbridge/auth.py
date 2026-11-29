@@ -104,7 +104,7 @@ async def server_public_key(session: aiohttp.ClientSession) -> str:
 
 
 async def app_login(session: aiohttp.ClientSession, access_token: str, id_token: str,
-                    companion_app_id: str) -> dict:
+                    companion_app_id: str, *, language: str = "de-DE") -> dict:
     """Schritt 3: verschlüsselter Login → Tecpal-Sitzung.
 
     Gibt das entschlüsselte `data`-Objekt zurück: { accessToken (= JWT), user{…}, … }.
@@ -117,7 +117,7 @@ async def app_login(session: aiohttp.ClientSession, access_token: str, id_token:
     headers = {"content-type": "application/json", "accept": "application/json",
                "x-app-aes": x_app_aes, "x-key-id": KEY_ID, "x-encrypt-method": "AES",
                "x-request-id": str(uuid.uuid4()), "device-type": "iOS",
-               "appminorversion": "14204", "accept-language": "de-DE"}
+               "appminorversion": "14204", "accept-language": language}
     async with session.post(f"{API_BASE}/api/v2/users/login",
                             json={"payload": payload_b64, "iv": iv_b64}, headers=headers) as resp:
         enc = await resp.json(content_type=None)
@@ -132,14 +132,14 @@ async def app_login(session: aiohttp.ClientSession, access_token: str, id_token:
 
 
 async def login_with_code(session: aiohttp.ClientSession, code: str, verifier: str,
-                          companion_app_id: str | None = None) -> dict:
+                          companion_app_id: str | None = None, *, language: str = "de-DE") -> dict:
     """Kompletter Login ab dem `code` aus der Browser-Rückleitung.
 
     Gibt zurück: { jwt, user, companion_app_id, lidl_refresh_token }.
     """
     tok = await exchange_code(session, code, verifier)
     companion_app_id = companion_app_id or new_companion_app_id()
-    data = await app_login(session, tok["access_token"], tok["id_token"], companion_app_id)
+    data = await app_login(session, tok["access_token"], tok["id_token"], companion_app_id, language=language)
     return {
         "jwt": data["accessToken"],
         "user": data.get("user", {}),

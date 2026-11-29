@@ -1,12 +1,12 @@
 {
   "domain": "monsieur_cuisine",
-  "name": "Monsieur Cuisine (inoffiziell)",
-  "codeowners": ["@MrVain74"],
+  "name": "Monsieur Cuisine",
+  "codeowners": ["@Cryptoom"],
   "config_flow": true,
-  "documentation": "https://github.com/MrVain74/ha-monsieur-cuisine",
+  "documentation": "https://github.com/Cryptoom/ha-monsieur-cuisine",
   "integration_type": "service",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/MrVain74/ha-monsieur-cuisine/issues",
+  "issue_tracker": "https://github.com/Cryptoom/ha-monsieur-cuisine/issues",
   "requirements": ["grpcio>=1.60.0"],
-  "version": "0.4.13"
+  "version": "0.5.0"
 }

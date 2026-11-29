@@ -5,22 +5,21 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/MrVain74/ha-monsieur-cuisine/actions/workflows/tests.yml"><img src="https://github.com/MrVain74/ha-monsieur-cuisine/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
-  <a href="https://github.com/MrVain74/ha-monsieur-cuisine/actions/workflows/hassfest.yml"><img src="https://github.com/MrVain74/ha-monsieur-cuisine/actions/workflows/hassfest.yml/badge.svg" alt="hassfest"></a>
+  <a href="https://github.com/Cryptoom/ha-monsieur-cuisine/actions/workflows/tests.yml"><img src="https://github.com/Cryptoom/ha-monsieur-cuisine/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/Cryptoom/ha-monsieur-cuisine/actions/workflows/hassfest.yml"><img src="https://github.com/Cryptoom/ha-monsieur-cuisine/actions/workflows/hassfest.yml/badge.svg" alt="hassfest"></a>
   <img src="https://img.shields.io/badge/HACS-custom-41BDF5.svg" alt="HACS custom">
-  <img src="https://img.shields.io/github/v/release/MrVain74/ha-monsieur-cuisine?sort=semver&display_name=tag" alt="Release">
-  <img src="https://img.shields.io/github/license/MrVain74/ha-monsieur-cuisine" alt="License">
+  <img src="https://img.shields.io/github/license/Cryptoom/ha-monsieur-cuisine" alt="License">
 </p>
 
 <p align="center">
-  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=MrVain74&repository=ha-monsieur-cuisine&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open in HACS"></a>
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=Cryptoom&repository=ha-monsieur-cuisine&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open in HACS"></a>
 </p>
 
 > ⚠️ **Unofficial.** Not affiliated with Lidl, SilverCrest or Tecpal. Uses the undocumented
 > cloud interface of the Monsieur Cuisine app. May break at any time if the vendor changes things.
 > For your own account only, gentle polling (max. 1 request/second, every 15 minutes).
 
-**Status: Alpha (v0.4.12)** – tested with the *Monsieur Cuisine Smart* (MC3.0).
+**Cyprus / English fork, v0.5.0.** Choose **Cyprus (English)** during setup. Lidl sign-in uses country CY and English (en-GB). Cloud requests and new recipes use en-US, the English Monsieur Cuisine catalogue locale. Existing upstream entries retain their German settings until you select **Reconfigure** and sign in to the same account. Confirm your shopping list and planner against the companion app after setup. Original integration by [MrVain74](https://github.com/MrVain74/ha-monsieur-cuisine).
 
 👉 **Setup guide:** [`docs/SETUP.md`](docs/SETUP.md) · **How it works:** [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md) · Deutsch: [Einrichtung](docs/EINRICHTUNG.md) · [Funktionsweise](docs/FUNKTIONSWEISE.md)
 
@@ -109,7 +108,7 @@ With `recipe_id` an existing recipe of yours is overwritten.
 ## Installation (HACS, custom repository)
 
 1. HACS → top right ⋮ → **Custom repositories** → this repo, category *Integration*.
-2. Install “Monsieur Cuisine (unofficial)”, restart Home Assistant.
+2. Install “Monsieur Cuisine”, restart Home Assistant.
 3. Settings → Devices & Services → Add integration → *Monsieur Cuisine*.
 
 Lidl only ever hands the one-time code to an address compiled into the vendor
@@ -120,7 +119,7 @@ read alongside the page can catch it, so there is **one** sign-in path:
 
 - **The browser helper:** a tiny add-on from
   [`browser-helper/`](browser-helper/) catches the redirect and hands the code to
-  Home Assistant. The setup dialog then finishes on its own – not even a click.
+  the Home Assistant origin you saved in the extension options.
   The add-on may only read redirects from `accounts.lidl.com` and nothing else.
 
 Your e-mail, password and the captcha always stay between you and Lidl; the
@@ -131,7 +130,7 @@ Step-by-step: [`docs/SETUP.md`](docs/SETUP.md) (Deutsch: [`docs/EINRICHTUNG.md`]
 ## Testing & other models
 
 Want to help? Bug reports and wishes go to the
-[issues](https://github.com/MrVain74/ha-monsieur-cuisine/issues). Owners of other
+[issues](https://github.com/Cryptoom/ha-monsieur-cuisine/issues). Owners of other
 models (MC Compact / Connect / Plus) can help add support by capturing a short
 debug log – see [`docs/TESTING.md`](docs/TESTING.md) (Deutsch:
 [`docs/TESTEN.md`](docs/TESTEN.md)).
@@ -140,7 +139,7 @@ debug log – see [`docs/TESTING.md`](docs/TESTING.md) (Deutsch:
 
 ```bash
 python3 -m pytest tests            # translator and payload
-python3 tools/mc_cli.py parse "10 min/100 °C/speed 1"
+python3 tools/mc_cli.py parse "10 min/100 °C/speed 1" --language en-US
 python3 tools/mc_cli.py preview --schema recipe.json
 ```
 

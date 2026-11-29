@@ -44,19 +44,21 @@ def _stub_module(name, **attrs):
 
 
 class Response:
-    def __init__(self, text="", content_type="text/html", status=200):
+    def __init__(self, text="", content_type="text/html", status=200, headers=None):
         self.text, self.content_type, self.status = text, content_type, status
+        self.headers = headers or {}
 
 
 class Request:
     def __init__(self, query, hass):
         self.query, self.app = query, {"hass": hass}
+        self.headers = {}
 
 
 def _load_view_module():
     """http.py mit gestellten HA-Modulen laden (ohne echtes Home Assistant)."""
     web = _stub_module("aiohttp.web", Response=Response, Request=Request)
-    _stub_module("aiohttp", web=web)
+    _stub_module("aiohttp", web=web, ClientError=type("ClientError", (Exception,), {}))
     _stub_module("homeassistant")
     _stub_module("homeassistant.components")
     _stub_module("homeassistant.components.http",
@@ -316,3 +318,14 @@ def test_echter_abbruch_bleibt_ein_fehler():
     assert response.status == 400
     assert "nicht abgeschlossen" in response.text
     assert "invalid_auth" in response.text
+
+
+def test_english_reconfiguration_completion():
+    manager = FakeFlowManager({"type": FlowResultType.ABORT, "reason": "reconfigure_successful"})
+    request = Request({"code": "EXAMPLE", "state": _state()}, FakeHass({"flow1": "tok1"}, manager))
+    request.headers = {"Accept-Language": "en-CY,en;q=0.9"}
+    response = asyncio.run(VIEWS["McCallbackView"]().get(request))
+    assert response.status == 200
+    assert 'lang="en"' in response.text and "Signed in" in response.text
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Referrer-Policy"] == "no-referrer"

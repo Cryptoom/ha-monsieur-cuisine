@@ -4,6 +4,15 @@ All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.
 
+## 0.5.0 (Cyprus / English fork)
+
+- Add Cyprus / English and Germany / German account profiles for setup and reconfiguration.
+- Use the account locale for shopping lists, weekly plans, recipe details and imported drafts.
+- Import English machine instructions and fractional ingredients from schema.org pages and JSON.
+- Select the recipe destination explicitly when multiple accounts are loaded.
+- Respect local calendar dates at midnight and daylight-saving transitions.
+- Browser helper 0.3.0 requires a trusted Home Assistant origin. Reload the unpacked copy in Chrome after updating it.
+
 ## [0.4.13] – 2026-10-14
 ### Added
 - **Debug dump of the raw live frame.** With debug logging enabled, every live
