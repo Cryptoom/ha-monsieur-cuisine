@@ -73,7 +73,18 @@ class CyprusAccount(IsolatedAsyncioTestCase):
                 self.device_calls.append((body, token))
                 if self.device_http_status != 200:
                     return web.json_response({"code": 1}, status=self.device_http_status)
-                data = {"DeviceId": "test-smart", "IotCommandToken": "fixture-device-token"} if body["Command"] == "PAIR" else "OK"
+                if body["Command"] == "PAIR":
+                    data = {"DeviceId": "test-smart", "IotCommandToken": "fixture-device-token"}
+                else:
+                    # The companion serialises ExecuteInfo to text before Retrofit
+                    # serialises the outer request. Reject a nested JSON object.
+                    execution = body.get("ExecuteInfo")
+                    if not isinstance(execution, str):
+                        return web.json_response({"code": 422}, status=400)
+                    execution = json.loads(execution)
+                    if execution.get("command") != 2 or not isinstance(execution.get("data"), str):
+                        return web.json_response({"code": 422}, status=400)
+                    data = "OK"
             elif request.path == "/api/v2/recipes/17":
                 data = {"recipe": {"id": 17, "name": "Fixture recipe"}}
             elif request.path.endswith("/shoppingList"):
@@ -143,8 +154,10 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.assertEqual(pair[0]["PairingRecord"], code["cipherText"])
         self.assertEqual(send[1], "fixture-device-token")
         self.assertEqual(send[0]["DeviceId"], "test-smart")
-        self.assertEqual(send[0]["ExecuteInfo"]["command"], 2)
-        self.assertEqual(json.loads(send[0]["ExecuteInfo"]["data"]),
+        self.assertIsInstance(send[0]["ExecuteInfo"], str)
+        execution = json.loads(send[0]["ExecuteInfo"])
+        self.assertEqual(execution["command"], 2)
+        self.assertEqual(json.loads(execution["data"]),
                          {"RecipeId": 17, "RecipeName": "Fixture recipe", "language": "en-US"})
         live = self.runtime[DATA_LIVE]
         live._verarbeiten(DeviceStatus(device_id="test-smart", app_connecting_id="fixture",
@@ -153,8 +166,9 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.assertEqual(live.recipe_requests.by_device["test-smart"].status, "accepted")
 
         self.device_http_status = 401
-        with self.assertRaises(HomeAssistantError):
+        with self.assertRaises(HomeAssistantError) as rejected:
             await service(DOMAIN, SERVICE_OPEN_RECIPE, {"recipe_id": 17}, blocking=True)
+        self.assertEqual(rejected.exception.translation_placeholders, {"reason": "HTTP 401, code 1"})
         self.assertEqual(len(self.device_calls), 3)
         self.assertEqual(live.recipe_requests.by_device["test-smart"].status, "request_failed")
         self.device_http_status = 504

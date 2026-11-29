@@ -149,13 +149,17 @@ class McClient:
                 # follow redirects or propagate bodies containing pairing credentials.
                 if resp.status >= 500 or resp.status == 408:
                     raise ValueError("Smart request delivery is unknown")
+                try:
+                    body = await resp.json(content_type=None)
+                except (ValueError, UnicodeError):
+                    body = None
+                code = body.get("code") if isinstance(body, dict) else None
                 if not 200 <= resp.status < 300:
-                    raise McApiError(resp.status, message="Smart request rejected")
-                body = await resp.json(content_type=None)
-                if not isinstance(body, dict) or type(body.get("code")) is not int:
+                    raise McApiError(resp.status, code if type(code) is int else None, "Smart request rejected")
+                if type(code) is not int:
                     raise ValueError("Unrecognized Smart response")
-                if body["code"] != 0:
-                    raise McApiError(resp.status, body["code"], "Smart request rejected")
+                if code != 0:
+                    raise McApiError(resp.status, code, "Smart request rejected")
                 return body.get("data")
             body = await resp.json(content_type=None)
         if resp.status == 401 and retry_auth:

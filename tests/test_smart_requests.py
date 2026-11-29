@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 sys.path.append(str(Path(__file__).resolve().parents[1] / "custom_components" / "monsieur_cuisine"))
 from mcbridge import recipe_requests
 from mcbridge.grpcstatus import DeviceStatus
-from mcbridge.smart import pairing_request, read_pairing_qr
+from mcbridge.smart import open_recipe_request, pairing_request, read_pairing_qr
 
 
 def fixture_qr():
@@ -75,3 +75,12 @@ def test_only_the_current_request_can_be_completed(monkeypatch):
         tracker.close()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(("title", "language"), [("Hazelnut truffles", "en-US"), ('Trüffel "mit Nüssen"', "de-DE")])
+def test_display_request_uses_the_companions_two_string_layers(title, language):
+    body = json.loads(json.dumps(open_recipe_request("test-smart", "test-app", 17, title, language)))
+    execution = json.loads(body["ExecuteInfo"])
+    assert set(execution) == {"command", "data"}
+    assert execution["command"] == 2
+    assert json.loads(execution["data"]) == {"RecipeId": 17, "RecipeName": title, "language": language}

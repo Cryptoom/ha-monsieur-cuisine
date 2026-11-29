@@ -206,9 +206,13 @@ async def _open_recipe(hass: HomeAssistant, call: ServiceCall) -> ServiceRespons
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="await_existing") from None
     try:
         await client.open_recipe(device_id, pairing["token"], rid, title)
-    except McApiError:
+    except McApiError as err:
         requests.update(device_id, "request_failed", request)
-        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="open_rejected") from None
+        reason = f"HTTP {err.status}"
+        if type(err.code) is int:
+            reason += f", code {err.code}"
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="open_rejected",
+                                 translation_placeholders={"reason": reason}) from None
     except (aiohttp.ClientError, TimeoutError, ValueError, UnicodeError):
         requests.update(device_id, "delivery_unknown", request)
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="delivery_unknown") from None

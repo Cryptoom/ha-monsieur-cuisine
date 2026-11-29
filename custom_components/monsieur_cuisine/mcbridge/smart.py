@@ -59,10 +59,13 @@ def pairing_request(code: dict[str, str], companion_id: str) -> dict:
 def open_recipe_request(device_id: str, companion_id: str, recipe_id: int,
                         title: str, language: str) -> dict:
     recipe = {"RecipeId": recipe_id, "RecipeName": title, "language": language}
+    # Both the recipe and the enclosing execute information are JSON strings
+    # on the wire. The companion's request model serialises the latter too.
+    execution = {"command": 2, "data": json.dumps(recipe, ensure_ascii=False, separators=(",", ":"))}
     return {
         "Command": "EXECUTE",
         "DeviceId": device_id,
         "CompanionAppId": companion_id,
         "CompanionAppName": COMPANION_APP_NAME,
-        "ExecuteInfo": {"command": 2, "data": json.dumps(recipe, ensure_ascii=False, separators=(",", ":"))},
+        "ExecuteInfo": json.dumps(execution, ensure_ascii=False, separators=(",", ":")),
     }

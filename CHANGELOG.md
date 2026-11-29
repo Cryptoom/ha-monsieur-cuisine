@@ -4,6 +4,10 @@ All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.
 
+## 0.6.2 (Smart recipe request format)
+
+- Correct the JSON encoding of the recipe display request. When the cloud declines the request, Home Assistant reports the HTTP status and a numeric service code when available.
+
 ## 0.6.1 (Phone pairing scanner)
 
 - Read dense QR codes in camera photos at their original centre resolution. The scanner also accepts locally copied QR text and distinguishes a photo without a readable code from an unrecognised pairing format.

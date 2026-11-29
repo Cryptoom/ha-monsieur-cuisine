@@ -187,7 +187,7 @@
       "message": "Eine Rezeptanfrage wartet bereits auf Bestätigung am Smart."
     },
     "open_rejected": {
-      "message": "Der Dienst hat die Rezeptanfrage abgelehnt. Prüfe die Gerätekopplung."
+      "message": "Der Dienst hat die Rezeptanfrage abgelehnt ({reason})."
     },
     "delivery_unknown": {
       "message": "Die Zustellung ist ungewiss. Prüfe die Anzeige am Smart."
