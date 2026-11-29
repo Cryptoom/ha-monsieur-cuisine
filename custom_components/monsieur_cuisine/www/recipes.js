@@ -102,21 +102,24 @@ class McRecipePanel extends HTMLElement {
         main{max-width:46rem;margin:auto;padding:16px} h1{font-size:1.4rem} h2{font-size:1.15rem}
         fieldset{margin:0;padding:0;border:0;min-width:0} section{padding:16px;margin:12px 0;background:var(--card-background-color);border-radius:12px}
         label,pre,output{display:block;margin:8px 0} select,input:not([type=checkbox]),button{box-sizing:border-box;max-width:100%;min-height:44px;font:inherit;padding:6px 10px}
-        input:not([type=checkbox]){width:100%} button{cursor:pointer;margin:3px} button:disabled{cursor:default}
+        select,input:not([type=checkbox]),button{border-radius:8px;border:1px solid var(--divider-color,#8a8a8a);background:var(--card-background-color,Canvas);color:var(--primary-text-color,CanvasText)}
+        input:not([type=checkbox]){width:100%} button{cursor:pointer;margin:3px} button:disabled{cursor:default;color:var(--disabled-text-color,GrayText)}
+        button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--primary-color,Highlight);outline-offset:2px}
+        #open:enabled,#save:enabled{background:var(--primary-color,Highlight);color:var(--text-primary-color,HighlightText)}
         #items{display:grid;gap:6px;margin:12px 0} #items button{display:flex;align-items:center;gap:12px;text-align:start}
         #items [aria-pressed=true]{outline:2px solid var(--primary-color)} img{width:68px;height:52px;object-fit:cover}
         pre{white-space:pre-wrap;font:inherit} [hidden]{display:none!important} output{overflow-wrap:anywhere}
       </style>
       <header><ha-menu-button id="menu"></ha-menu-button><h1>Monsieur Cuisine</h1></header>
       <main><fieldset id="controls"><label>${this.t("account")} <select id="account"></select></label>
-      <div id="content" hidden><mc-kitchen-view id="kitchen"></mc-kitchen-view><section><h2>${this.t("title")}</h2><label>${this.t("device")} <select id="device"></select></label>
+      <div id="content" hidden><section><h2>${this.t("title")}</h2><label>${this.t("device")} <select id="device"></select></label>
       <label><input id="switch" type="checkbox"> ${this.t("switch")}</label>
       <form id="find"><label>${this.t("query")}<input id="query" maxlength="200" type="search"></label><button>${this.t("search")}</button></form>
       <div id="items"></div><button id="back">${this.t("back")}</button><button id="more">${this.t("more")}</button>
       <div><button id="open">${this.t("open")}</button></div><output id="status" aria-live="polite"></output></section>
       <section><form id="import"><label>${this.t("link")}<input type="url" required id="url"></label><button>${this.t("preview")}</button></form>
       <pre id="preview"></pre><button id="save" hidden>${this.t("save")}</button><p id="pending"></p>
-      <button id="compare" hidden>${this.t("compare")}</button><button id="reviewed" hidden>${this.t("reviewed")}</button></section></div></fieldset><output id="message" aria-live="polite"></output></main>`;
+      <button id="compare" hidden>${this.t("compare")}</button><button id="reviewed" hidden>${this.t("reviewed")}</button></section><mc-kitchen-view id="kitchen"></mc-kitchen-view></div></fieldset><output id="message" aria-live="polite"></output></main>`;
     this.el("menu").hass = this.ha;
     this.el("account").onchange = () => this.run(() => this.changeAccount());
     this.el("device").onchange = () => { this.attempt = null;
@@ -212,7 +215,7 @@ class McRecipePanel extends HTMLElement {
   }
   status() {
     const d = this.device(), r = this.selected, state = d && this.ha.states[d.sensor];
-    this.el("kitchen").view = {hass:this.ha, entity:d?.kitchen};
+    this.el("kitchen").view = {hass:this.ha, entity:d?.kitchen, diagnostic:d?.diagnostic};
     const s = state?.attributes || {}, a = this.attempt;
     const pending = ["awaiting_confirmation","delivery_unknown"].includes(state?.state);
     let msg = "";

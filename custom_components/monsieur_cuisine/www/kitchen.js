@@ -30,13 +30,15 @@ class McKitchenView extends HTMLElement {
       <nav><a href="/todo"></a><a href="/calendar"></a></nav>`;
   }
 
-  set view({hass, entity}) {
+  set view({hass, entity, diagnostic}) {
     const state = hass.states[entity];
+    const lastDeviceUpdate = state?.attributes?.last_usable_at || hass.states[diagnostic]?.attributes?.last_usable_at;
     const language = hass.language || "en";
     const timeZone = hass.config?.time_zone;
     if (this.previous && this.previous.state === state && this.previous.entity === entity &&
-        this.previous.language === language && this.previous.timeZone === timeZone) return;
-    this.previous = {state, entity, language, timeZone};
+        this.previous.language === language && this.previous.timeZone === timeZone &&
+        this.previous.lastDeviceUpdate === lastDeviceUpdate) return;
+    this.previous = {state, entity, language, timeZone, lastDeviceUpdate};
     const de = language.startsWith("de");
     const root = this.shadowRoot;
     root.querySelector('a[href="/todo"]').textContent = de ? "Einkaufsliste" : "Shopping list";
@@ -65,7 +67,7 @@ class McKitchenView extends HTMLElement {
       timer = (de ? "Verstrichen " : "Elapsed ") + formatDuration(attrs.elapsed_seconds);
     }
     show("timer", timer);
-    const timestamp = Date.parse(state?.attributes?.last_usable_at);
+    const timestamp = Date.parse(lastDeviceUpdate);
     const last = Number.isFinite(timestamp) ? new Intl.DateTimeFormat(language, {
       dateStyle:"short", timeStyle:"medium", timeZone,
     }).format(timestamp) : "";

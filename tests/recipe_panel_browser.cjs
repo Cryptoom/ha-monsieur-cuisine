@@ -21,7 +21,7 @@ for (const language of ["en", "de"]) {
     await page.goto("https://panel.test/");
     await page.evaluate(() => customElements.whenDefined("mc-recipe-panel"));
     await page.evaluate(lang => {
-      const smart = id => ({id, name:id, sensor:"sensor." + id, kitchen:"sensor.cook_" + id});
+      const smart = id => ({id, name:id, sensor:"sensor." + id, kitchen:"sensor.cook_" + id, diagnostic:"binary_sensor.cloud_" + id});
       window.calls = [];
       window.panel = document.querySelector("mc-recipe-panel");
       window.ha = {language:lang,user:{id:"user1"}, states:{
@@ -57,6 +57,13 @@ for (const language of ["en", "de"]) {
       panel.hass = ha;
     });
     assert.equal(await el("kitchen").locator("#timer").textContent(), language === "de" ? "Verstrichen 0:12" : "Elapsed 0:12");
+    await page.evaluate(() => {
+      ha.states["sensor.cook_one"] = {state:"unavailable",attributes:{}};
+      ha.states["binary_sensor.cloud_one"] = {state:"off",attributes:{last_usable_at:"2026-08-15T11:30:00Z"}};
+      panel.hass = ha;
+    });
+    assert.equal(await el("kitchen").locator("#timer").isVisible(), false);
+    assert.match(await el("kitchen").locator("#last").textContent(), /Letzte Gerätemeldung|Last device update/);
     const previous = language === "de" ? "Frühere Anfrage" : "Previous request";
     assert.match(await el("status").textContent(), new RegExp(previous));
     await el("open").click();

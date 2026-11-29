@@ -36,7 +36,10 @@ def _devices(hass, user, entry, runtime):
             continue
         sensor = entities.async_get_entity_id("sensor", DOMAIN, f"{did}_recipe_request")
         kitchen = entities.async_get_entity_id("sensor", DOMAIN, f"{did}_kitchen_status")
+        diagnostic = entities.async_get_entity_id("binary_sensor", DOMAIN, f"{did}_cloud_connection")
         if not user.is_admin:
+            if diagnostic and not user.permissions.check_entity(diagnostic, POLICY_READ):
+                diagnostic = None
             if sensor and not user.permissions.check_entity(sensor, POLICY_READ):
                 sensor = None
             if kitchen and not user.permissions.check_entity(kitchen, POLICY_READ):
@@ -52,7 +55,8 @@ def _devices(hass, user, entry, runtime):
             name = f"{name} · {area.name}"
         pairing = entry.data.get(CONF_SMART_PAIRINGS, {}).get(did, {})
         paired = bool(pairing.get("token") and pairing.get("companion_id") == entry.data.get(CONF_COMPANION_APP_ID))
-        result.append({"id": device.id, "name": name, "paired": paired, "sensor": sensor, "kitchen": kitchen, "control": control})
+        result.append({"id": device.id, "name": name, "paired": paired, "sensor": sensor, "kitchen": kitchen,
+                       "diagnostic": diagnostic, "control": control})
     return result
 
 
