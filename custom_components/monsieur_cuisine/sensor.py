@@ -114,7 +114,7 @@ class McLiveCookState(McLiveEntity, SensorEntity):
             "drehrichtung": st.direction,
             "waage": st.scale_active or None,
             "turbo": st.turbo_active or None,
-            "rezept_id": st.recipe_id,
+            "rezept_id": st.recipe_id or None,
             "schritt": st.step_index,
             "schritte_gesamt": st.total_step_index,
             # Diagnose: woher die Werte kommen und was dabei auffiel.
@@ -146,7 +146,7 @@ class McKitchenStatus(McLiveEntity, SensorEntity):
                             st.serving_size_id, st.step_index)
         active = st.kitchen_state in {"start", "running", "pause", "preheating"}
         values = {
-            "recipe": st.recipe_name, "step": st.step_index,
+            "recipe": st.recipe_name, "step": st.step_index or None,
             "steps": step.get("schritte_gesamt", st.total_step_index),
             "instruction": step.get("text"),
             "remaining_seconds": st.remaining_seconds if active and st.is_countdown is True else None,
@@ -279,7 +279,7 @@ class McLiveRecipe(McLiveEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         if (st := self.status) is None:
             return {}
-        werte = {"rezept_id": st.recipe_id, "bild": st.recipe_image,
+        werte = {"rezept_id": st.recipe_id or None, "bild": st.recipe_image,
                  "portionsgroesse_id": st.serving_size_id}
         return {k: v for k, v in werte.items() if v is not None}
 

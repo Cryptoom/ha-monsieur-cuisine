@@ -100,8 +100,11 @@ def planner_event(eintrag: dict, language: str = "de-DE") -> PlannerEvent | None
     rezept = eintrag.get("recipe") or {}
     english = language.startswith("en")
     duration_label = "Duration" if english else "Dauer"
+    url = rezept.get("url")
+    if isinstance(url, str) and url.rstrip("/").endswith("/recipe/null"):
+        url = None
     teile = [t for t in (
-        rezept.get("url"),
+        url,
         f"{duration_label}: {rezept['duration']} min" if rezept.get("duration") else None,
     ) if t]
     return PlannerEvent(

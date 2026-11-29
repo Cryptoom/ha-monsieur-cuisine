@@ -132,6 +132,15 @@ def test_planner_event_voll():
     assert "https://x/y" in ev.description and "90 min" in ev.description
 
 
+def test_private_recipe_with_placeholder_url_keeps_calendar_details():
+    event = planner_event({"id": 7, "plannedTime": "2026-11-29", "recipe": {
+        "name": "Potato soup", "url": "https://www.monsieur-cuisine.com/en/recipe/null",
+        "duration": 50,
+    }}, "en-US")
+    assert event.title == "Potato soup"
+    assert event.description == "Duration: 50 min"
+
+
 def test_planner_event_ohne_datum_ist_none():
     assert planner_event({"id": 1, "recipe": {"name": "X"}}) is None
 

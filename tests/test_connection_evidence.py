@@ -78,6 +78,22 @@ def test_partial_frames_preserve_recipe_until_disconnect():
     asyncio.run(run())
 
 
+def test_manual_frame_discards_previous_recipe_and_step_completion():
+    async def run():
+        live = _coord()
+        live._recipe_ids["smart"] = 42
+        live.recipes["smart"] = {"title": "Soup"}
+        push(live, commandType="step_done", stepIndex=1, recipeID=42)
+        push(live, stepIndex=1)
+        assert live.data["smart"].command_type == "step_done"
+        push(live, stepIndex=1, recipeID=0)
+        assert live.data["smart"].command_type is None
+        assert "smart" not in live.recipes
+        assert "smart" not in live._recipe_ids
+        await live.async_stop()
+    asyncio.run(run())
+
+
 def test_push_received_while_device_poll_is_in_flight(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock

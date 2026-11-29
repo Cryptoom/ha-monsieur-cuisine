@@ -93,7 +93,7 @@ class DeviceLiveStatus:
     total_seconds: int | None = None      # 0x0201[0]
     lid_closed: bool | None = None
     error_code: int | None = None
-    recipe_id: int | None = None
+    recipe_id: int | None = None  # None: omitted, 0: explicitly no recipe
     recipe_name: str | None = None
     recipe_image: str | None = None
     serving_size_id: int | None = None
@@ -196,7 +196,7 @@ def decode_main(main_hex: str) -> DeviceLiveStatus:
         st.cook_mode = COOK_MODE.get(v[0])
         if len(v) >= 5:
             rid = _u(v[1:5])
-            st.recipe_id = None if rid == 0xFFFFFFFF else rid
+            st.recipe_id = 0 if rid == 0xFFFFFFFF else rid
         if len(v) >= 6:
             st.step_index = v[5]
         if len(v) >= 7:
@@ -431,7 +431,7 @@ def decode_extra_info(extra_info: str) -> DeviceLiveStatus:
     if isinstance(v := d.get("currentServingSizeId"), int) and v > 0:
         st.serving_size_id = v
 
-    if isinstance(v := d.get("recipeID"), int) and v > 0:
+    if type(v := d.get("recipeID")) is int and v >= 0:
         st.recipe_id = v
     if isinstance(v := d.get("stepIndex"), int):
         st.step_index = v
