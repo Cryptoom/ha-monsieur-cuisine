@@ -10,8 +10,9 @@ from datetime import UTC, datetime
 
 from .grpcstatus import DeviceStatus
 
-# This is HA's observation window. The appliance controls its own dialog timer.
-REPLY_WINDOW_SECONDS = 60
+# The Smart's recipe dialog showed 4:52 remaining. Allow five minutes at the
+# display and another 30 seconds for its reply to reach Home Assistant.
+REPLY_WINDOW_SECONDS = 5 * 60 + 30
 CONNECT_WINDOW_SECONDS = 60
 PENDING_STATES = {"awaiting_confirmation", "delivery_unknown"}
 

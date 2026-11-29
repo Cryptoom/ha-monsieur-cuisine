@@ -77,6 +77,35 @@ def test_only_the_current_request_can_be_completed(monkeypatch):
     asyncio.run(run())
 
 
+@pytest.mark.parametrize(("allowed", "expected"), [(True, "accepted"), (False, "declined")])
+def test_reply_from_the_end_of_the_smart_dialog_is_recorded(monkeypatch, allowed, expected):
+    async def run():
+        loop = asyncio.get_running_loop()
+        monotonic_start = loop.time()
+        wall_start = time.time()
+        elapsed = 0
+        monkeypatch.setattr(loop, "time", lambda: monotonic_start + elapsed)
+        monkeypatch.setattr(time, "time", lambda: wall_start + elapsed)
+
+        tracker = recipe_requests.RecipeRequests("ha", lambda: None)
+        request = tracker.begin("smart", 17, "Sample")
+        # The user answers at 4:59. The reply reaches HA six seconds later.
+        elapsed = 305
+        after_due_timers = loop.create_future()
+        loop.call_later(0, after_due_timers.set_result, None)
+        await after_due_timers
+        assert request.status == "awaiting_confirmation"
+        tracker.receive(DeviceStatus(
+            device_id="smart", app_connecting_id="ha",
+            event_timestamp=int((wall_start + 299) * 1000),
+            extra_info=json.dumps({"command": 2, "isAllowed": allowed, "recipeID": 17}),
+        ))
+        assert request.status == expected
+        tracker.close()
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize(("title", "language"), [("Hazelnut truffles", "en-US"), ('Trüffel "mit Nüssen"', "de-DE")])
 def test_display_request_uses_the_companions_two_string_layers(title, language):
     body = json.loads(json.dumps(open_recipe_request("test-smart", "test-app", 17, title, language)))
