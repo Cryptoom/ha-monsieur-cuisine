@@ -56,6 +56,19 @@ def pairing_request(code: dict[str, str], companion_id: str) -> dict:
     }
 
 
+def connect_request(device_id: str, companion_id: str) -> dict:
+    """Fields emitted by the companion's paired Smart connection request model."""
+    return {
+        "Command": "CONNECT",
+        "command": "CONNECT",
+        "DeviceId": device_id,
+        "CompanionAppId": companion_id,
+        "CompanionAppName": COMPANION_APP_NAME,
+        "user_id": 0,
+        "timestamp": 0,
+    }
+
+
 def open_recipe_request(device_id: str, companion_id: str, recipe_id: int,
                         title: str, language: str) -> dict:
     recipe = {"RecipeId": recipe_id, "RecipeName": title, "language": language}

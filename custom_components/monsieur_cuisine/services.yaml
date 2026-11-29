@@ -8,6 +8,10 @@ open_recipe_on_smart:
           min: 1
           max: 999999999
           mode: box
+    connect_if_needed:
+      default: false
+      selector:
+        boolean:
     device_id:
       selector:
         device:

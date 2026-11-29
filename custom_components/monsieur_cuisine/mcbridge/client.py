@@ -18,7 +18,7 @@ from typing import Any, Awaitable, Callable
 
 import aiohttp
 
-from .smart import open_recipe_request, pairing_request
+from .smart import connect_request, open_recipe_request, pairing_request
 
 API_BASE = "https://mc-api.tecpal.com"
 CLIENT_ID = "monsieurcuisineappcompanionclient"
@@ -191,6 +191,11 @@ class McClient:
         if not isinstance(token, str) or not token or not token.isascii() or not token.isprintable():
             raise ValueError("Pairing response did not contain a usable device credential")
         return token
+
+    async def connect_smart(self, device_id: str, token: str) -> None:
+        """Request the paired Smart's active companion connection once."""
+        await self._request("POST", _DEVICE_COMMAND_PATH, command_token=token,
+                            json=connect_request(device_id, self._auth.companion_app_id))
 
     async def open_recipe(self, device_id: str, token: str, recipe_id: int, title: str) -> None:
         """Request one recipe confirmation on the Smart."""

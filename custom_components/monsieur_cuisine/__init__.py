@@ -5,6 +5,7 @@ Inoffizielle Integration, keine Verbindung zu Lidl, SilverCrest oder Tecpal.
 from __future__ import annotations
 
 import logging
+import time
 
 import aiohttp
 import voluptuous as vol
@@ -21,6 +22,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
     ATTR_CONFIG_ENTRY_ID,
+    ATTR_CONNECT_IF_NEEDED,
     ATTR_DRY_RUN,
     ATTR_RECIPE,
     ATTR_RECIPE_ID,
@@ -37,6 +39,7 @@ from .const import (
     DOMAIN,
     EVENT_RECIPE_SENT,
     LIVE_MODEL,
+    LIVE_STALE_AFTER,
     SERVICE_OPEN_RECIPE,
     SERVICE_SEND_RECIPE,
 )
@@ -76,6 +79,7 @@ OPEN_SCHEMA = vol.Schema({
     vol.Required(ATTR_RECIPE_ID): vol.All(vol.Coerce(int), vol.Range(min=1)),
     vol.Optional(ATTR_DEVICE_ID): cv.string,
     vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+    vol.Optional(ATTR_CONNECT_IF_NEEDED, default=False): cv.boolean,
 })
 
 
@@ -197,9 +201,27 @@ async def _open_recipe(hass: HomeAssistant, call: ServiceCall) -> ServiceRespons
     except (McApiError, aiohttp.ClientError, TimeoutError, ValueError, KeyError, AttributeError):
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="catalogue_unavailable") from None
     requests = account[DATA_LIVE].recipe_requests
-    if (hass.data.get(DOMAIN, {}).get(entry.entry_id) is not account
-            or entry.data.get(CONF_SMART_PAIRINGS, {}).get(device_id) != pairing):
-        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="pair_first")
+
+    def check_pairing() -> None:
+        if (hass.data.get(DOMAIN, {}).get(entry.entry_id) is not account
+                or entry.data.get(CONF_SMART_PAIRINGS, {}).get(device_id) != pairing):
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="pair_first")
+
+    check_pairing()
+    try:
+        connection = await requests.ensure_connected(
+            device_id, allow_switch=call.data[ATTR_CONNECT_IF_NEEDED],
+            fresh_since=time.time() - LIVE_STALE_AFTER.total_seconds(),
+            connect=lambda: client.connect_smart(device_id, pairing["token"]),
+        )
+    except McApiError as err:
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="connect_rejected",
+                                 translation_placeholders={"reason": _service_reason(err)}) from None
+    except (aiohttp.ClientError, TimeoutError, ValueError, UnicodeError):
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="connection_unconfirmed") from None
+    if connection != "connected":
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key=connection)
+    check_pairing()
     try:
         request = requests.begin(device_id, rid, title)
     except ValueError:
@@ -208,15 +230,22 @@ async def _open_recipe(hass: HomeAssistant, call: ServiceCall) -> ServiceRespons
         await client.open_recipe(device_id, pairing["token"], rid, title)
     except McApiError as err:
         requests.update(device_id, "request_failed", request)
-        reason = f"HTTP {err.status}"
-        if type(err.code) is int:
-            reason += f", code {err.code}"
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="open_rejected",
-                                 translation_placeholders={"reason": reason}) from None
+                                 translation_placeholders={"reason": _service_reason(err)}) from None
     except (aiohttp.ClientError, TimeoutError, ValueError, UnicodeError):
         requests.update(device_id, "delivery_unknown", request)
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="delivery_unknown") from None
-    return {"recipe_id": rid, "title": title, "status": request.status}
+    response = {"recipe_id": rid, "title": title, "status": request.status}
+    if call.data[ATTR_CONNECT_IF_NEEDED]:
+        response["connection"] = "confirmed"
+    return response
+
+
+def _service_reason(err: McApiError) -> str:
+    reason = f"HTTP {err.status}"
+    if type(err.code) is int:
+        reason += f", code {err.code}"
+    return reason
 
 
 def _register_services(hass: HomeAssistant) -> None:

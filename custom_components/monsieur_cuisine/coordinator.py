@@ -196,6 +196,7 @@ class McLiveCoordinator(DataUpdateCoordinator[DeviceLiveStatus | None]):
                     with suppress(Exception):
                         await agen.aclose()
             self.connected = False
+            self.recipe_requests.clear_connections()
             # Ein sauberes Ende (Watchdog/Stream-Ende) ist kein Fehler: kurz
             # warten und neu verbinden, ohne die Wartezeit hochzuziehen. Nur
             # echte Fehler laufen in die wachsende Wartezeit.

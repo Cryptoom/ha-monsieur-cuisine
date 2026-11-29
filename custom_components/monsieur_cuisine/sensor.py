@@ -65,8 +65,10 @@ class McRecipeRequest(McLiveEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        request = self.coordinator.recipe_requests.by_device.get(self._device_id)
-        return {"recipe_id": request.recipe_id, "title": request.title} if request else {}
+        tracker = self.coordinator.recipe_requests
+        attributes = tracker.connection_attributes(self._device_id)
+        request = tracker.by_device.get(self._device_id)
+        return {**attributes, "recipe_id": request.recipe_id, "title": request.title} if request else attributes
 
 
 class McOwnRecipes(CoordinatorEntity, SensorEntity):

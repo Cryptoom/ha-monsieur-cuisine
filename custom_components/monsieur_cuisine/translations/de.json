@@ -143,6 +143,10 @@
           "name": "Katalogrezept-ID",
           "description": "Die ID des vorhandenen Monsieur-Cuisine-Rezepts."
         },
+        "connect_if_needed": {
+          "name": "Bei Bedarf mit Home Assistant verbinden",
+          "description": "Der Smart hat eine aktive Fernverbindung. Ein Wechsel zu Home Assistant beendet eine aktive Telefonverbindung. Die Rezeptanfrage folgt nach Bestätigung der Verbindung."
+        },
         "device_id": {
           "name": "Monsieur Cuisine Smart",
           "description": "Wähle das Gerät, wenn mehrere Smart im Konto sind."
@@ -184,7 +188,16 @@
       "message": "Das Katalogrezept konnte nicht gelesen werden."
     },
     "await_existing": {
-      "message": "Eine Rezeptanfrage wartet bereits auf Bestätigung am Smart."
+      "message": "Für diesen Smart läuft bereits eine Verbindungs- oder Rezeptanfrage."
+    },
+    "connection_required": {
+      "message": "Aktiviere „Bei Bedarf mit Home Assistant verbinden“, um Home Assistant als aktive Fernverbindung zu verwenden."
+    },
+    "connect_rejected": {
+      "message": "Der Dienst hat die Verbindungsanfrage abgelehnt ({reason})."
+    },
+    "connection_unconfirmed": {
+      "message": "Eine aktive Verbindung zwischen diesem Smart und Home Assistant ist unbestätigt. Die Rezeptanfrage wurde nicht versendet."
     },
     "open_rejected": {
       "message": "Der Dienst hat die Rezeptanfrage abgelehnt ({reason})."

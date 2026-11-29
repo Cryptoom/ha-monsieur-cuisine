@@ -4,6 +4,10 @@ All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.
 
+## 0.6.3 (Active Smart connection before recipe requests)
+
+- The recipe action checks that the paired Smart has an active connection to this Home Assistant. The optional **Connect to Home Assistant if needed** switch hands the active connection from a phone to HA. The action waits for a status update identifying the selected Smart and HA before sending the recipe.
+
 ## 0.6.2 (Smart recipe request format)
 
 - Correct the JSON encoding of the recipe display request. When the cloud declines the request, Home Assistant reports the HTTP status and a numeric service code when available.

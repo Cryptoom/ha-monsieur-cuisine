@@ -84,3 +84,51 @@ def test_display_request_uses_the_companions_two_string_layers(title, language):
     assert set(execution) == {"command", "data"}
     assert execution["command"] == 2
     assert json.loads(execution["data"]) == {"RecipeId": 17, "RecipeName": title, "language": language}
+
+
+def test_confirmed_connection_is_fresh_and_belongs_to_this_companion_and_smart():
+    async def run():
+        tracker = recipe_requests.RecipeRequests("ha", lambda: None)
+        contacted = asyncio.Event()
+        calls = []
+
+        async def connect():
+            calls.append("connect")
+            contacted.set()
+
+        async def check(allow):
+            return await tracker.ensure_connected("smart", allow_switch=allow,
+                                                  fresh_since=time.time() - 60, connect=connect)
+
+        def frame(device, app, state, offset=0):
+            tracker.receive(DeviceStatus(device_id=device, app_connecting_id=app,
+                                         iot_connection_status=state, event_timestamp=int((time.time()+offset)*1000)))
+
+        pending = asyncio.create_task(check(True))
+        await contacted.wait()
+        assert await check(True) == "await_existing"
+        frame("other-smart", "ha", "CONNECT")
+        frame("smart", "ha", "CONNECT", -70)
+        frame("smart", "ha", "CONNECT", 120)
+        frame("smart", "iphone", "CONNECT")
+        assert tracker.connection_attributes("smart")["last_reported_controller"] == "other"
+        assert "iphone" not in str(tracker.connection_attributes("smart"))
+        await asyncio.sleep(0)
+        assert not pending.done()
+        frame("smart", "ha", "CONNECT")
+        assert await pending == "connected"
+        assert tracker.connection_attributes("smart")["last_reported_controller"] == "home_assistant"
+        assert await check(False) == "connected"
+        frame("smart", "ha", "DISCONNECT", -5)
+        assert await check(False) == "connected"
+        frame("smart", "ha", "DISCONNECT")
+        assert await check(False) == "connection_required"
+        assert calls == ["connect"]
+
+        contacted.clear()
+        pending = asyncio.create_task(check(True))
+        await contacted.wait()
+        tracker.close()
+        assert await pending == "connection_unconfirmed"
+
+    asyncio.run(run())

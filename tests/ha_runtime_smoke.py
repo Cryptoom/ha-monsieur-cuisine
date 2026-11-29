@@ -58,6 +58,7 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.devices = []
         self.device_calls = []
         self.device_http_status = 200
+        self.connect_reply = None
 
         async def handle(request):
             self.requests.append((request.method, request.path, request.headers.get("Accept-Language")))
@@ -75,6 +76,14 @@ class CyprusAccount(IsolatedAsyncioTestCase):
                     return web.json_response({"code": 1}, status=self.device_http_status)
                 if body["Command"] == "PAIR":
                     data = {"DeviceId": "test-smart", "IotCommandToken": "fixture-device-token"}
+                elif body["Command"] == "CONNECT":
+                    if body != {"Command": "CONNECT", "command": "CONNECT", "DeviceId": "test-smart",
+                                "CompanionAppId": "fixture", "CompanionAppName": "ha-monsieur-cuisine",
+                                "timestamp": 0, "user_id": 0} or token != "fixture-device-token":
+                        return web.json_response({"code": 422}, status=400)
+                    if self.connect_reply is not None:
+                        self.runtime[DATA_LIVE]._verarbeiten(self.connect_reply)
+                    data = "OK"
                 else:
                     # The companion serialises ExecuteInfo to text before Retrofit
                     # serialises the outer request. Reject a nested JSON object.
@@ -144,6 +153,10 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.assertNotIn("fixture-device-token", str(paired))
         object.__setattr__(self.entry, "data", MappingProxyType(private_data))
 
+        self.runtime[DATA_LIVE]._verarbeiten(DeviceStatus(
+            device_id="test-smart", app_connecting_id="fixture", iot_connection_status="CONNECT",
+            event_timestamp=int(datetime.now(UTC).timestamp()),
+        ))
         result = await service(DOMAIN, SERVICE_OPEN_RECIPE, {"recipe_id": 17}, blocking=True, return_response=True)
         self.assertEqual(result, {"recipe_id": 17, "title": "Fixture recipe", "status": "awaiting_confirmation"})
         with self.assertRaises(HomeAssistantError):
@@ -179,6 +192,37 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.assertEqual(len(self.device_calls), 4)
         self.assertEqual(live.recipe_requests.by_device["test-smart"].status, "delivery_unknown")
         live.recipe_requests.close()
+
+    async def test_switch_requires_consent_and_a_matching_device_confirmation(self):
+        self.devices = [{"id": "test-smart", "modelName": "MC3.0"}]
+        await self.runtime["coordinator"].async_refresh()
+        data = {**self.entry.data, CONF_SMART_PAIRINGS: {
+            "test-smart": {"companion_id": "fixture", "token": "fixture-device-token"}}}
+        object.__setattr__(self.entry, "data", MappingProxyType(data))
+        service = self.hass.services.async_call
+        recipe = {"recipe_id": 17}
+        with self.assertRaises(HomeAssistantError) as required:
+            await service(DOMAIN, SERVICE_OPEN_RECIPE, recipe, blocking=True)
+        self.assertEqual(required.exception.translation_key, "connection_required")
+        self.assertEqual(self.device_calls, [])
+
+        switch = {**recipe, "connect_if_needed": True}
+        self.connect_reply = DeviceStatus(device_id="test-smart", app_connecting_id="phone",
+                                          iot_connection_status="CONNECT",
+                                          event_timestamp=int(datetime.now(UTC).timestamp()))
+        tracker_module = "custom_components.monsieur_cuisine.mcbridge.recipe_requests"
+        with patch(tracker_module + ".CONNECT_WINDOW_SECONDS", 0.02), self.assertRaises(HomeAssistantError) as silent:
+            await service(DOMAIN, SERVICE_OPEN_RECIPE, switch, blocking=True)
+        self.assertEqual(silent.exception.translation_key, "connection_unconfirmed")
+        self.assertEqual([body["Command"] for body, _ in self.device_calls], ["CONNECT"])
+
+        self.connect_reply.app_connecting_id = "fixture"
+        self.connect_reply.event_timestamp = int(datetime.now(UTC).timestamp())
+        result = await service(DOMAIN, SERVICE_OPEN_RECIPE, switch, blocking=True, return_response=True)
+        self.assertEqual(result["connection"], "confirmed")
+        self.assertEqual(result["status"], "awaiting_confirmation")
+        self.assertEqual([body["Command"] for body, _ in self.device_calls], ["CONNECT", "CONNECT", "EXECUTE"])
+        self.runtime[DATA_LIVE].recipe_requests.close()
 
     async def test_english_mode_display_preserves_legacy_state_keys(self):
         live = self.runtime[DATA_LIVE]

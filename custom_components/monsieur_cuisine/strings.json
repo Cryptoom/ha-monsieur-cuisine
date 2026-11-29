@@ -143,6 +143,10 @@
           "name": "Catalogue recipe ID",
           "description": "The ID of the existing Monsieur Cuisine recipe."
         },
+        "connect_if_needed": {
+          "name": "Connect to Home Assistant if needed",
+          "description": "The Smart has one active remote connection. Switching to Home Assistant ends an active phone connection. The recipe is requested once the connection is confirmed."
+        },
         "device_id": {
           "name": "Monsieur Cuisine Smart",
           "description": "Choose the appliance if the account has several Smart devices."
@@ -184,7 +188,16 @@
       "message": "The catalogue recipe could not be read."
     },
     "await_existing": {
-      "message": "A recipe request is already awaiting confirmation on the Smart."
+      "message": "A connection or recipe request is already in progress for this Smart."
+    },
+    "connection_required": {
+      "message": "Select “Connect to Home Assistant if needed” to use Home Assistant as this Smart’s active remote connection."
+    },
+    "connect_rejected": {
+      "message": "The service declined the connection request ({reason})."
+    },
+    "connection_unconfirmed": {
+      "message": "Home Assistant could not confirm an active connection with this Smart. The recipe request was not sent."
     },
     "open_rejected": {
       "message": "The service rejected the recipe request ({reason})."
