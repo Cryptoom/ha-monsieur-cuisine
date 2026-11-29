@@ -33,6 +33,9 @@ for (const language of ["en", "de"]) {
           if (req.action === "accounts") return [
             {id:"A",name:"CY",write:true,devices:[smart("one"),smart("two")]},
             {id:"B",name:"DE",write:true,devices:[smart("two")]}];
+          if (req.action === "shopping") return {
+            categories:[{name:"Vegetables",items:[{text:"540 g onions",done:false}]}],
+            recipes:[{name:"Classic lángos",items:[{text:"100 g milk",done:false}]}]};
           if (req.action === "search") return {items:[{id:3,title:req.account === "A" ? "Soup" : "Brot",
             status:"private-publish",image:"https://fixture.invalid/photo"}],total:1};
           if (req.action === "preview") return {preview:"Soup: mix", token:"frozen"};
@@ -49,6 +52,10 @@ for (const language of ["en", "de"]) {
     assert.equal(await el("items").locator("img").getAttribute("src"), "https://fixture.invalid/photo");
     await el("items").getByRole("button").click();
     assert.equal(await el("open").isDisabled(), true);
+    await el("shopping").locator(":scope > summary").click();
+    await el("groups").getByText("540 g onions", {exact:false}).waitFor();
+    await el("group").selectOption("recipes");
+    await el("groups").getByText("Classic lángos").waitFor();
     await el("device").selectOption("one");
     assert.equal(await el("kitchen").locator("#step").textContent(), language === "de" ? "Schritt 3 von 7" : "Step 3 of 7");
     assert.match(await el("kitchen").locator("#timer").textContent(), /1:05/);

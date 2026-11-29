@@ -13,6 +13,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import CONF_COMPANION_APP_ID, CONF_REGION, CONF_SMART_PAIRINGS, DOMAIN, LIVE_MODEL, SERVICE_SEND_RECIPE
 
+from .mcbridge.account import search_key, shopping_groups
 from .mcbridge.client import McApiError
 
 COMMAND = f"{DOMAIN}/recipes"
@@ -90,7 +91,7 @@ def _journal(hass, entry_id):
 
 @websocket_api.websocket_command({
     vol.Required("type"): COMMAND,
-    vol.Required("action"): vol.In(("accounts", "search", "preview", "save", "recover")),
+    vol.Required("action"): vol.In(("accounts", "shopping", "search", "preview", "save", "recover")),
     vol.Optional("account"): str, vol.Optional("query", default=""): vol.All(str, vol.Length(max=200)),
     vol.Optional("page", default=1): vol.All(int, vol.Range(min=1)),
     vol.Optional("url"): str, vol.Optional("token"): str,
@@ -122,18 +123,46 @@ async def panel_command(hass, connection, msg):
             {"config_entry_id": account, **data}, blocking=True, return_response=True,
             context=connection.context(msg))
 
-    if action == "search":
+    shopping = None
+    if action in ("shopping", "search"):
+        can_read_list = user.is_admin
+        if not can_read_list:
+            entity = er.async_get(hass).async_get_entity_id("todo", DOMAIN, f"{account}_shopping_list")
+            can_read_list = entity and user.permissions.check_entity(entity, POLICY_READ)
+        if can_read_list:
+            shopping = (runtime["account"].data or {}).get("shopping")
+    if action == "shopping":
+        if not can_read_list:
+            raise Unauthorized
+        if shopping is None:
+            raise HomeAssistantError("shopping_unavailable")
+        categories, recipes = shopping_groups(shopping)
+        def serialize(groups):
+            return [{"name": name, "items": [{"text": item.summary, "done": item.ticked} for item in items]}
+                    for name, items in groups]
+        result = {"categories": serialize(categories), "recipes": serialize(recipes)}
+    elif action == "search":
         try:
             data = await runtime["client"].list_own_recipes(query=msg["query"], page=msg["page"], size=30)
         except (McApiError, aiohttp.ClientError, TimeoutError) as err:
             raise HomeAssistantError("recipe_list_unavailable") from err
+        items = [_summary(r) for r in data["recipes"]]
+        needle = search_key(msg["query"])
+        if needle and shopping and msg["page"] == 1:
+            seen = {str(r["id"]) for r in items}
+            for entry in shopping.get("shoppingListRecipes") or []:
+                recipe = _summary(entry.get("recipe") or {})
+                rid = str(recipe["id"])
+                if recipe["id"] and rid not in seen and needle in search_key(recipe["title"] or ""):
+                    items.append(recipe)
+                    seen.add(rid)
         pending = await journal.async_load()
         review = None
         if pending:
             review = {"title": pending["title"]}
             if msg["query"].strip() == pending["title"].strip() and account_allowed(hass, user, account, POLICY_CONTROL):
                 review["token"] = pending["token"]
-        result = {"items": [_summary(r) for r in data["recipes"]], "total": data["total"],
+        result = {"items": items, "total": data["total"],
                   "pending": review}
     elif action == "preview":
         preview = await send({"url": msg["url"], "dry_run": True})

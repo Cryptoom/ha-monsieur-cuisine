@@ -13,9 +13,13 @@ Formate (am echten Konto bestätigt, Details in ``claude/api.md``):
 """
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
+from fractions import Fraction
+import re
+import unicodedata
+
 from datetime import date, datetime, time, timedelta, tzinfo
 
 
@@ -51,35 +55,87 @@ def _is_ticked(value: object) -> bool:
     return value is True or value == 1 or str(value).lower() in {"true", "1"}
 
 
-def shopping_entries(shopping: dict | None) -> list[ShoppingEntry]:
-    """Beide Quellen der Einkaufsliste in eine flache, sortierte Liste."""
+def search_key(value: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", value.casefold())
+                   if not unicodedata.combining(c)).strip()
+
+
+def _amount_label(rows):
+    if len(rows) == 1:
+        return join_text(rows[0].get("amount"), rows[0].get("unit"))
+    totals = {}
+    parts = []
+    for row in rows:
+        raw = join_text(row.get("amount"))
+        unit = str(row.get("unit") or "").strip()
+        # Insert a space before vulgar fractions so 1½ stays one plus a half.
+        expanded = "".join(" " + c if "VULGAR FRACTION" in unicodedata.name(c, "") else c for c in raw)
+        numbers = unicodedata.normalize("NFKC", expanded).replace("⁄", "/").replace(",", ".").split()
+        try:
+            if len(numbers) == 1 and re.fullmatch(r"\d+(?:[.]\d+|/\d+)?", numbers[0]):
+                value = Fraction(numbers[0])
+            elif len(numbers) == 2 and numbers[0].isdigit() and re.fullmatch(r"\d+/\d+", numbers[1]):
+                value = Fraction(numbers[0]) + Fraction(numbers[1])
+            else:
+                raise ValueError
+        except (ValueError, ZeroDivisionError):
+            parts.append(join_text(raw, unit) or "?")
+            continue
+        base, factor = {"kg": ("g", 1000), "l": ("ml", 1000)}.get(unit.casefold(), (unit.casefold(), 1))
+        totals[base] = totals.get(base, 0) + value * factor
+    return " + ".join([join_text(n, u) for u, n in totals.items()] + parts)
+
+
+def shopping_groups(shopping):
     shopping = shopping or {}
-    entries: list[ShoppingEntry] = []
+    categories = defaultdict(list)
+    recipes = []
+    rows = []
+    for entry in shopping.get("shoppingListRecipes") or []:
+        recipe = entry.get("recipe") or {}
+        ingredients = recipe.get("ingredients") or []
+        recipes.append((recipe.get("name") or recipe.get("title") or "", [
+            _single(row, "r") for row in ingredients]))
+        rows.extend(ingredients)
+    counts = Counter(_row_uid("r", row.get("id")) for row in rows)
+    groups = defaultdict(list)
+    for index, row in enumerate(sorted(rows, key=lambda r: (
+            (r.get("ingredientCategory") or {}).get("order") or 0, r.get("order") or 0))):
+        category = (row.get("ingredientCategory") or {}).get("name") or ""
+        uid = _row_uid("r", row.get("id"))
+        identifier = row.get("systemIngredientId")
+        identity = str(identifier) if str(identifier).isdigit() and int(identifier) > 0 else None
+        name = " ".join((row.get("name") or "").casefold().split())
+        key = identity or name
+        if not uid or counts[uid] > 1 or not key:
+            key = ("row", index)
+        groups[(category, key, _is_ticked(row.get("isTicked")))].append(row)
+    for (category, key, ticked), members in groups.items():
+        item = _single(members[0], "r")
+        if len(members) > 1:
+            item = ShoppingEntry(f"group:{category}:{key}:{int(ticked)}",
+                join_text(_amount_label(members), members[0].get("name")), ticked)
+        elif counts[item.uid] > 1:
+            item = replace(item, uid=None)
+        categories[category].append(item)
+    custom = [_single(row, "c") for row in shopping.get("shoppingListCustomItems") or []]
+    counts = Counter(item.uid for item in custom)
+    custom = [replace(item, uid=None) if counts[item.uid] > 1 else item for item in custom]
+    if custom:
+        categories[""].extend(custom)
+        recipes.append(("", custom))
+    return list(categories.items()), recipes
 
-    for eintrag in shopping.get("shoppingListRecipes") or []:
-        rezept = eintrag.get("recipe") or {}
-        zutaten = sorted(
-            rezept.get("ingredients") or [],
-            key=lambda z: ((z.get("ingredientCategory") or {}).get("order", 0), z.get("order", 0)),
-        )
-        for z in zutaten:
-            name = z.get("name") or "?"
-            entries.append(ShoppingEntry(
-                uid=_row_uid("r", z.get("id")),
-                summary=join_text(z.get("amount"), z.get("unit"), name) or name,
-                ticked=_is_ticked(z.get("isTicked")),
-            ))
 
-    for c in shopping.get("shoppingListCustomItems") or []:
-        name = c.get("name") or "?"
-        entries.append(ShoppingEntry(
-            uid=_row_uid("c", c.get("id")),
-            summary=join_text(c.get("amount"), name) or name,  # freie Einträge ohne Einheit
-            ticked=_is_ticked(c.get("isTicked")),
-        ))
-    # Keep ambiguous rows visible without assigning the same HA UID twice.
-    counts = Counter(entry.uid for entry in entries)
-    return [replace(entry, uid=None) if counts[entry.uid] > 1 else entry for entry in entries]
+def _single(row, kind):
+    return ShoppingEntry(_row_uid(kind, row.get("id")),
+                         join_text(row.get("amount"), row.get("unit"), row.get("name") or "?"),
+                         _is_ticked(row.get("isTicked")))
+
+
+def shopping_entries(shopping: dict | None) -> list[ShoppingEntry]:
+    categories, _ = shopping_groups(shopping)
+    return [item for _, items in categories for item in items]
 
 
 def plan_date(wert: str | None) -> date | None:

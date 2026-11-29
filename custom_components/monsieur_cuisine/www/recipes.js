@@ -1,8 +1,11 @@
 import "./kitchen.js";
 
 const words = {
+  shopping: ["Shopping list", "Einkaufsliste"], categories: ["By category", "Nach Kategorie"],
+  recipes: ["By recipe", "Nach Rezept"], other: ["Other", "Sonstiges"],
+  shopping_unavailable: ["Shopping list unavailable", "Einkaufsliste nicht verfügbar"],
   account: ["Account", "Konto"], device: ["Smart", "Smart"], choose: ["Choose…", "Auswählen…"],
-  title: ["My recipes", "Meine Rezepte"], search: ["Search", "Suchen"], query: ["Recipe title", "Rezepttitel"],
+  title: ["Recipes", "Rezepte"], search: ["Search", "Suchen"], query: ["Recipe title", "Rezepttitel"],
   empty: ["No recipes found.", "Keine Rezepte gefunden."], more: ["Next", "Weiter"], back: ["Back", "Zurück"],
   open: ["Open on Smart", "Auf dem Smart öffnen"], draft: ["Draft", "Entwurf"],
   switch: ["Allow HA to take over an active phone connection", "HA darf eine aktive Handyverbindung übernehmen"],
@@ -122,13 +125,17 @@ class McRecipePanel extends HTMLElement {
       <div><button id="open">${this.t("open")}</button></div><output id="status" aria-live="polite"></output></section>
       <section><form id="import"><label>${this.t("link")}<input type="url" required id="url"></label><button>${this.t("preview")}</button></form>
       <pre id="preview"></pre><button id="save" hidden>${this.t("save")}</button><p id="pending"></p>
-      <button id="compare" hidden>${this.t("compare")}</button><button id="reviewed" hidden>${this.t("reviewed")}</button></section><mc-kitchen-view id="kitchen"></mc-kitchen-view></div></fieldset><output id="message" aria-live="polite"></output></main>`;
+      <button id="compare" hidden>${this.t("compare")}</button><button id="reviewed" hidden>${this.t("reviewed")}</button></section><section><details id="shopping"><summary>${this.t("shopping")}</summary>
+      <select id="group" aria-label="${this.t("shopping")}"><option value="categories">${this.t("categories")}</option><option value="recipes">${this.t("recipes")}</option></select>
+      <div id="groups"></div></details></section><mc-kitchen-view id="kitchen"></mc-kitchen-view></div></fieldset><output id="message" aria-live="polite"></output></main>`;
     this.el("menu").hass = this.ha;
     this.el("account").onchange = () => this.run(() => this.changeAccount());
     this.el("device").onchange = () => { this.attempt = null;
       try { localStorage.setItem(this.preferenceKey(), this.el("device").value); } catch {}
       this.el("switch").checked = false;
       this.status(); };
+    this.el("shopping").ontoggle = () => this.updateShopping();
+    this.el("group").onchange = () => this.updateShopping();
     this.el("find").onsubmit = e => { e.preventDefault(); this.run(() => this.search(1)); };
     this.el("back").onclick = () => this.run(() => this.search(this.page - 1));
     this.el("more").onclick = () => this.run(() => this.search(this.page + 1));
@@ -155,6 +162,9 @@ class McRecipePanel extends HTMLElement {
   async changeAccount() {
     this.account = this.accounts.find(a => a.id === this.el("account").value);
     this.pending = this.selected = this.attempt = null;
+    this.el("shopping").open = false;
+    this.shoppingSnapshot = null;
+    this.el("groups").replaceChildren();
     this.clearPreview();
     for (const id of ["items","status","pending"]) this.el(id).replaceChildren();
     this.el("compare").hidden = this.el("reviewed").hidden = true;
@@ -202,6 +212,43 @@ class McRecipePanel extends HTMLElement {
     this.el("reviewed").hidden = !this.pending?.token || !this.account.write;
     this.el("save").hidden = !this.previewToken || !!this.pending || !this.account.write;
     this.status();
+  }
+  disconnectedCallback() { clearTimeout(this.shoppingTimer); }
+  async updateShopping() {
+    clearTimeout(this.shoppingTimer);
+    const request = this.shoppingRequest = Symbol();
+    const account = this.account?.id;
+    if (!account || !this.el("shopping").open || !this.isConnected) return;
+    try {
+      const data = await this.ws("shopping", {account});
+      if (request !== this.shoppingRequest || account !== this.account?.id) return;
+      const mode = this.el("group").value;
+      const snapshot = JSON.stringify([mode, data[mode]]);
+      if (snapshot === this.shoppingSnapshot) return;
+      this.shoppingSnapshot = snapshot;
+      const sections = data[mode].map(group => {
+        const section = document.createElement("details");
+        section.open = true;
+        const title = document.createElement("summary");
+        title.textContent = group.name || this.t("other");
+        section.append(title);
+        for (const item of group.items) {
+          const row = document.createElement("p");
+          row.textContent = (item.done ? "☑ " : "☐ ") + item.text;
+          section.append(row);
+        }
+        return section;
+      });
+      this.el("groups").replaceChildren(...sections);
+    } catch {
+      if (request === this.shoppingRequest && account === this.account?.id) {
+        this.shoppingSnapshot = null;
+        this.el("groups").textContent = this.t("shopping_unavailable");
+      }
+    } finally {
+      if (request === this.shoppingRequest && this.isConnected && this.el("shopping").open)
+        this.shoppingTimer = setTimeout(() => this.updateShopping(), 120000);
+    }
   }
   device() { return this.account?.devices.find(d => d.id === this.el("device").value); }
   async open() {

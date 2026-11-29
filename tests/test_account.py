@@ -174,3 +174,16 @@ def test_cyprus_list_and_local_planner_labels():
     event = planner_event({"id": 4, "plannedTime": "2026-10-25 00:00:00",
                            "recipe": {"duration": 20}}, "en-US")
     assert (event.title, event.description, event.day) == ("Recipe", "Duration: 20 min", date(2026, 10, 25))
+
+
+def test_category_amounts_and_original_recipe_rows():
+    from mcbridge.account import shopping_groups
+    def onions(i, amount, unit, done=False):
+        return dict(_zutat(i, "onions", amount, unit, ticked=done), systemIngredientId=412)
+    listing = {"shoppingListRecipes": [
+        _rezept_eintrag(onions(1, 400, "g"), onions(2, 90, "g")),
+        _rezept_eintrag(onions(3, "0,05", "kg"), onions(4, "½", "cup"), onions(5, "2", "g", True))]}
+    categories, recipes = shopping_groups(listing)
+    assert [(r.summary, r.ticked) for r in categories[0][1]] == [
+        ("540 g + 1/2 cup onions", False), ("2 g onions", True)]
+    assert [len(rows) for _, rows in recipes] == [2, 3]

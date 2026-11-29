@@ -409,6 +409,13 @@ class CyprusAccount(IsolatedAsyncioTestCase):
                 "action": action, **values})
             return connection.send_result.call_args.args[1]
 
+        shopping = self.runtime[DATA_ACCOUNT].data["shopping"]
+        shopping["shoppingListRecipes"][0]["recipe"].update(id=99, name="Classic lángos")
+        for query in ("lang", "langos", "LÁNGOS"):
+            matches = await command("search", query=query)
+            self.assertIn((99, "Classic lángos"), [(r["id"], r["title"]) for r in matches["items"]])
+        groups = await command("shopping")
+        self.assertEqual(groups["recipes"][0]["name"], "Classic lángos")
         url = str(self.server.make_url("/soup"))
         preview = await command("preview", url=url)
         self.assertIn("Soup", preview["preview"])
