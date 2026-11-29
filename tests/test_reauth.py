@@ -242,7 +242,7 @@ def test_region_applies_to_sign_in_cloud_login_and_same_account_reconfiguration(
         assert form["step_id"] == "reconfigure"
         assert flow._region == "DE"
         await flow.async_step_reconfigure({"region": "CY"})
-        assert (sign_in["country"], sign_in["language"]) == ("CY", "en-GB")
+        assert (sign_in["country"], sign_in["language"]) == ("CY", "en-CY")
         await flow.async_step_login({"code": "EXAMPLE"})
         assert ZAEHLER.language == "en-US"
         assert (await flow.async_step_finish())["reason"] == "reconfigure_successful"
@@ -254,6 +254,6 @@ def test_region_applies_to_sign_in_cloud_login_and_same_account_reconfiguration(
         new_flow.flow_id = "repeat"
         await new_flow.async_step_reauth(entry.data)
         await new_flow.async_step_reauth_confirm({})
-        assert (sign_in["country"], sign_in["language"]) == ("CY", "en-GB")
+        assert (sign_in["country"], sign_in["language"]) == ("CY", "en-CY")
 
     asyncio.run(run())

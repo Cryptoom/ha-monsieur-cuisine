@@ -19,7 +19,7 @@
 > cloud interface of the Monsieur Cuisine app. May break at any time if the vendor changes things.
 > For your own account only, gentle polling (max. 1 request/second, every 15 minutes).
 
-**Cyprus / English fork, v0.5.0.** Choose **Cyprus (English)** during setup. Lidl sign-in uses country CY and English (en-GB). Cloud requests and new recipes use en-US, the English Monsieur Cuisine catalogue locale. Existing upstream entries retain their German settings until you select **Reconfigure** and sign in to the same account. Confirm your shopping list and planner against the companion app after setup. Original integration by [MrVain74](https://github.com/MrVain74/ha-monsieur-cuisine).
+**Cyprus / English fork, v0.5.1.** Choose **Cyprus (English)** during setup. Lidl sign-in uses the Cyprus English locale (`country_code=CY`, `language=en-CY`). Cloud requests and new recipes use en-US, the English Monsieur Cuisine catalogue locale. Existing upstream entries retain their German settings until you select **Reconfigure** and sign in to the same account. Confirm your shopping list and planner against the companion app after setup. Original integration by [MrVain74](https://github.com/MrVain74/ha-monsieur-cuisine).
 
 👉 **Setup guide:** [`docs/SETUP.md`](docs/SETUP.md) · **How it works:** [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md) · Deutsch: [Einrichtung](docs/EINRICHTUNG.md) · [Funktionsweise](docs/FUNKTIONSWEISE.md)
 

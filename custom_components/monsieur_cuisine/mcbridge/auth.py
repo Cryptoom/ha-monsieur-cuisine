@@ -67,7 +67,7 @@ def authorize_url(pkce: PkcePair, country: str = "DE", language: str = "de-DE",
         "redirect_uri": REDIRECT_URI, "scope": SCOPE,
         "code_challenge": pkce.challenge, "code_challenge_method": "S256",
         "state": state or pkce.state, "nonce": pkce.nonce,
-        "CountryCode": country, "Language": language,
+        "country_code": country, "language": language,
     }
     return f"{ACCOUNTS}/connect/authorize?" + urllib.parse.urlencode(q)
 

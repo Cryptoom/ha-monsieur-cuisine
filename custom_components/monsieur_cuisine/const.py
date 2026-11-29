@@ -4,7 +4,7 @@ from datetime import timedelta
 DOMAIN = "monsieur_cuisine"
 CONF_REGION = "region"
 # Lidl sign-in and the recipe catalogue use different English locale codes.
-LOGIN_LANGUAGES = {"CY": "en-GB", "DE": "de-DE"}
+LOGIN_LANGUAGES = {"CY": "en-CY", "DE": "de-DE"}
 CLOUD_LANGUAGES = {"CY": "en-US", "DE": "de-DE"}
 REGION_LABELS = {"CY": "Cyprus (English)", "DE": "Deutschland (Deutsch)"}
 LEGACY_REGION = "DE"

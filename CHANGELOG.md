@@ -4,6 +4,10 @@ All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.
 
+## 0.5.1 (Cyprus sign-in)
+
+- Request the English Lidl sign-in page for Cyprus using `country_code=CY` and `language=en-CY`. The previous parameters opened the German account page.
+
 ## 0.5.0 (Cyprus / English fork)
 
 - Add Cyprus / English and Germany / German account profiles for setup and reconfiguration.
