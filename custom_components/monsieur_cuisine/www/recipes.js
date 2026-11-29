@@ -18,6 +18,9 @@ const words = {
   compare: ["Find drafts with this title", "Entwürfe mit diesem Titel suchen"],
   reviewed: ["I checked my drafts", "Ich habe meine Entwürfe geprüft"],
   preview_expired: ["Preview the recipe again before saving.", "Bitte vor dem Speichern erneut die Vorschau öffnen."],
+  recipe_list_unavailable: ["Your recipe list could not be loaded. Try searching again.", "Deine Rezeptliste konnte nicht geladen werden. Bitte suche erneut."],
+  recipe_page_unavailable: ["The recipe page could not be loaded.", "Die Rezeptseite konnte nicht geladen werden."],
+  recipe_page_too_large: ["The recipe page is too large to import.", "Die Rezeptseite ist zu groß für den Import."],
   draft_changed: ["Refresh your drafts.", "Bitte deine Entwürfe erneut abrufen."],
   draft_journal_unavailable: ["Draft recovery is unavailable.", "Der Entwurfsabgleich ist nicht verfügbar."],
   draft_unknown: ["Check the account for the draft.", "Bitte prüfe die Entwürfe im Konto."],
@@ -158,6 +161,7 @@ class McRecipePanel extends HTMLElement {
     this.el("url").value = this.el("query").value = "";
     this.el("switch").checked = false;
     this.el("content").hidden = !this.account;
+    this.el("import").hidden = !this.account?.write;
     if (!this.account) return;
     this.options("device", this.account.devices);
     let preferred;

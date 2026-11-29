@@ -43,8 +43,8 @@ class McCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
-            devices = await self.client.get_devices()
             polled_at = utcnow()
+            devices = await self.client.get_devices()
             recipes = await self.client.list_own_recipes(size=1)
         except McAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
@@ -167,6 +167,7 @@ class McLiveCoordinator(DataUpdateCoordinator[dict[str, DeviceLiveStatus]]):
     @callback
     def _expire(self, device: str) -> None:
         self._expiry.pop(device, None)
+        self._ensure_recipe(device, 0)
         if device in self._last_stamp:
             self._invalidated_stamp[device] = self._last_stamp[device]
         if self.data.pop(device, None) is not None:
@@ -294,12 +295,14 @@ class McLiveCoordinator(DataUpdateCoordinator[dict[str, DeviceLiveStatus]]):
         now = utcnow()
         if stamp and (stamp <= self._invalidated_stamp.get(device, 0)
                       or stamp < self._last_stamp.get(device, 0)
-                      or not -1 <= now.timestamp() - stamp < LIVE_STALE_AFTER.total_seconds()):
+                      or not -30 <= now.timestamp() - stamp < LIVE_STALE_AFTER.total_seconds()):
+            _LOGGER.debug("Ignoring expired or out-of-order device telemetry")
             return
         if meldung.iot_connection_status.upper() == "DISCONNECT":
             if stamp:
                 self._last_stamp[device] = stamp
             self.disconnected_at[device] = now
+            self._ensure_recipe(device, 0)
             if timer := self._expiry.pop(device, None):
                 timer.cancel()
             if device in self._last_stamp:
@@ -339,7 +342,7 @@ class McLiveCoordinator(DataUpdateCoordinator[dict[str, DeviceLiveStatus]]):
         self.async_set_updated_data(self.data)
 
     def _ensure_recipe(self, device: str, recipe_id: int | None) -> None:
-        if recipe_id == self._recipe_ids.get(device):
+        if recipe_id is None or recipe_id == self._recipe_ids.get(device):
             return
         if task := self._recipe_tasks.pop(device, None):
             task.cancel()
@@ -353,7 +356,7 @@ class McLiveCoordinator(DataUpdateCoordinator[dict[str, DeviceLiveStatus]]):
 
     async def _load_recipe(self, device: str, recipe_id: int) -> None:
         try:
-            recipe = await self._client.get_recipe(recipe_id)
+            recipe = await self._client.get_recipe_for_display(recipe_id)
         except Exception as err:
             _LOGGER.debug("MC-Live: Rezept %s nicht ladbar: %s", recipe_id, err)
             return

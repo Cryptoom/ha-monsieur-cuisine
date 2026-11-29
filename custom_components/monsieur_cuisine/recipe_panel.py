@@ -3,6 +3,7 @@ import asyncio
 from time import monotonic
 from uuid import uuid4
 
+import aiohttp
 import voluptuous as vol
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
@@ -11,6 +12,8 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from homeassistant.helpers.storage import Store
 
 from .const import CONF_COMPANION_APP_ID, CONF_REGION, CONF_SMART_PAIRINGS, DOMAIN, LIVE_MODEL, SERVICE_SEND_RECIPE
+
+from .mcbridge.client import McApiError
 
 COMMAND = f"{DOMAIN}/recipes"
 
@@ -120,12 +123,15 @@ async def panel_command(hass, connection, msg):
             context=connection.context(msg))
 
     if action == "search":
-        data = await runtime["client"].list_own_recipes(query=msg["query"], page=msg["page"], size=30)
+        try:
+            data = await runtime["client"].list_own_recipes(query=msg["query"], page=msg["page"], size=30)
+        except (McApiError, aiohttp.ClientError, TimeoutError) as err:
+            raise HomeAssistantError("recipe_list_unavailable") from err
         pending = await journal.async_load()
         review = None
         if pending:
             review = {"title": pending["title"]}
-            if msg["query"] == pending["title"] and account_allowed(hass, user, account, POLICY_CONTROL):
+            if msg["query"].strip() == pending["title"].strip() and account_allowed(hass, user, account, POLICY_CONTROL):
                 review["token"] = pending["token"]
         result = {"items": [_summary(r) for r in data["recipes"]], "total": data["total"],
                   "pending": review}

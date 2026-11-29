@@ -271,15 +271,26 @@ def _register_services(hass: HomeAssistant) -> None:
             from .recipe_panel import account_allowed
             from homeassistant.auth.permissions.const import POLICY_READ
             user = await hass.auth.async_get_user(call.context.user_id)
-            policy = POLICY_READ if call.data[ATTR_DRY_RUN] else POLICY_CONTROL
+            local_preview = call.data[ATTR_DRY_RUN] and not call.data.get(ATTR_URL)
+            policy = POLICY_READ if local_preview else POLICY_CONTROL
             if not account_allowed(hass, user, entry.entry_id, policy):
                 raise Unauthorized(context=call.context)
         client: McClient = account["client"]
 
         if url := call.data.get(ATTR_URL):
             session = async_get_clientsession(hass)
-            async with session.get(url, headers={"user-agent": "Mozilla/5.0 (Home Assistant)"}) as resp:
-                html = await resp.text()
+            try:
+                async with session.get(url, timeout=aiohttp.ClientTimeout(total=20),
+                                       headers={"user-agent": "Mozilla/5.0 (Home Assistant)"}) as resp:
+                    resp.raise_for_status()
+                    body = bytearray()
+                    async for chunk in resp.content.iter_chunked(65536):
+                        if len(body) + len(chunk) > 4 * 1024 * 1024:
+                            raise HomeAssistantError("recipe_page_too_large")
+                        body.extend(chunk)
+                    html = body.decode(resp.charset or "utf-8", errors="replace")
+            except (TimeoutError, aiohttp.ClientError, LookupError) as err:
+                raise HomeAssistantError("recipe_page_unavailable") from err
             data = find_schema_recipe(html)
             if data is None:
                 raise HomeAssistantError("No schema.org recipe found" if client.language.startswith("en")

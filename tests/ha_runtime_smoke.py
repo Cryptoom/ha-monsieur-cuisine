@@ -55,6 +55,7 @@ class CyprusAccount(IsolatedAsyncioTestCase):
             {"id": 1, "plannedTime": "2026-10-24 00:00:00", "recipe": {"name": "Pasta"}},
             {"id": 2, "plannedTime": "2026-10-25 00:00:00", "recipe": {"name": "Pea soup", "duration": 30}},
         ]}
+        self.page_recipe_title = "Soup"
         self.writes = []
         self.devices = []
         self.device_calls = []
@@ -67,7 +68,7 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         async def handle(request):
             self.requests.append((request.method, request.path, request.headers.get("Accept-Language")))
             if request.path == "/soup":
-                recipe = {"@type": "Recipe", "name": "Soup", "recipeInstructions": "Mix for 30 seconds on speed 5."}
+                recipe = {"@type": "Recipe", "name": self.page_recipe_title, "recipeInstructions": "Mix for 30 seconds on speed 5."}
                 return web.Response(text='<script type="application/ld+json">' + json.dumps(recipe) + '</script>',
                                     content_type="text/html")
             if request.path.endswith("/devices"):
@@ -417,6 +418,7 @@ class CyprusAccount(IsolatedAsyncioTestCase):
             await command("save", token=preview["token"])
         self.assertEqual([r[1] for r in self.requests].count("/soup"), 1)
         self.assertEqual(len(self.writes), 1)
+        self.page_recipe_title = " Soup  "
         preview = await command("preview", url=url)
         create_recipe = self.runtime["client"].create_recipe
 
@@ -430,7 +432,7 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         # Recreate the Store object as after an integration restart.
         self.hass.data.pop(DOMAIN + "_draft_journals")
         state = await command("search")
-        self.assertEqual(state["pending"]["title"], "Soup")
+        self.assertEqual(state["pending"]["title"].strip(), "Soup")
         another = await command("preview", url=url)
         with self.assertRaises(HomeAssistantError):
             await command("save", token=another["token"])

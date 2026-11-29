@@ -61,3 +61,46 @@ def test_empty_message_preserves_last_usable_timestamp(monkeypatch):
         assert live.data["smart"].command_type == "stop"
         await live.async_stop()
     asyncio.run(run())
+
+
+def test_partial_frames_preserve_recipe_until_disconnect():
+    async def run():
+        live = _coord()
+        cached = {"title": "Soup", "servingSizes": []}
+        live._recipe_ids["smart"] = 42
+        live.recipes["smart"] = cached
+        push(live, commandType="running", stepIndex=1)
+        assert live.recipes["smart"] is cached
+        assert live._recipe_ids["smart"] == 42
+        push(live, connection="DISCONNECT")
+        assert "smart" not in live.recipes
+        await live.async_stop()
+    asyncio.run(run())
+
+
+def test_push_received_while_device_poll_is_in_flight(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    async def run():
+        live = _coord()
+        at = NS["utcnow"]()
+        clock = [at]
+        monkeypatch.setitem(NS, "utcnow", lambda: clock[0])
+
+        async def devices():
+            clock[0] += timedelta(seconds=2)
+            push(live, commandType="running")
+            clock[0] += timedelta(seconds=1)
+            return [{"id": "smart", "iotConnectionStatus": "DISCONNECT"}]
+
+        hub = SimpleNamespace(data={NS["DOMAIN"]: {"entry": {"live": live}}})
+        client = SimpleNamespace(get_devices=devices, list_own_recipes=AsyncMock(return_value={"total": 1}))
+        coordinator = NS["McCoordinator"](hub, SimpleNamespace(entry_id="entry"), client)
+        result = await coordinator._async_update_data()
+        assert result["polled_at"] == at
+        assert live.connection_state("smart", "DISCONNECT", result["polled_at"]) is True
+        assert live.data["smart"].command_type == "running"
+        await live.async_stop()
+
+    asyncio.run(run())
