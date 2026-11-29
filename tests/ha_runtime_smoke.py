@@ -107,6 +107,10 @@ class CyprusAccount(IsolatedAsyncioTestCase):
                 if self.private_recipe is None:
                     return web.json_response({"code": 403}, status=403)
                 data = {"recipe": self.private_recipe}
+            elif request.path == "/api/v3/auth/user/recipes/123":
+                if request.method == "PUT":
+                    self.writes.append(await request.json())
+                data = {"recipe": {"id": 123, "status": "draft", **self.writes[-1]}}
             elif request.path.endswith("/shoppingList"):
                 data = self.shopping
             elif "/weeklyPlanner/detail/" in request.path:
@@ -414,7 +418,13 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.assertEqual([r[1] for r in self.requests].count("/soup"), 1)
         self.assertEqual(len(self.writes), 1)
         preview = await command("preview", url=url)
-        with patch.object(self.runtime["client"], "create_recipe", side_effect=TimeoutError):
+        create_recipe = self.runtime["client"].create_recipe
+
+        async def lose_reply_after_write(payload):
+            await create_recipe(payload)
+            raise TimeoutError
+
+        with patch.object(self.runtime["client"], "create_recipe", side_effect=lose_reply_after_write):
             with self.assertRaises(TimeoutError):
                 await command("save", token=preview["token"])
         # Recreate the Store object as after an integration restart.
@@ -430,7 +440,7 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         review = await command("search", query="Soup")
         await command("recover", token=review["pending"]["token"])
         self.assertIsNone((await command("search"))["pending"])
-        self.assertEqual(len(self.writes), 1)
+        self.assertEqual(len(self.writes), 2)  # Two reviewed saves, zero automatic retries.
 
     async def test_panel_private_account_access_and_media(self):
         from inspect import unwrap
@@ -486,6 +496,15 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.assertEqual(self.writes[0]["languageLocale"], "en-US")
         self.assertEqual(self.writes[0]["status"], "draft")
         self.runtime["coordinator"].async_request_refresh.assert_awaited_once()
+
+        # Update exactly the newly returned account draft, before private completion.
+        data["recipe_id"] = result["recipe_id"]
+        updated = await service(DOMAIN, SERVICE_SEND_RECIPE, data, blocking=True, return_response=True)
+        self.assertEqual(updated["recipe_id"], result["recipe_id"])
+        writes = [(method, path) for method, path, _ in self.requests if method in ("POST", "PUT")]
+        self.assertEqual(writes, [("POST", "/api/v3/auth/user/recipes/"),
+                                  ("PUT", "/api/v3/auth/user/recipes/123")])
+        self.assertEqual(self.writes[0]["servingSizes"][0]["steps"], self.writes[1]["servingSizes"][0]["steps"])
 
 
 if __name__ == "__main__":

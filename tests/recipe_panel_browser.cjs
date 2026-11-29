@@ -21,10 +21,11 @@ for (const language of ["en", "de"]) {
     await page.goto("https://panel.test/");
     await page.evaluate(() => customElements.whenDefined("mc-recipe-panel"));
     await page.evaluate(lang => {
-      const smart = id => ({id, name:id, sensor:"sensor." + id});
+      const smart = id => ({id, name:id, sensor:"sensor." + id, kitchen:"sensor.cook_" + id});
       window.calls = [];
       window.panel = document.querySelector("mc-recipe-panel");
       window.ha = {language:lang,user:{id:"user1"}, states:{
+        "sensor.cook_one":{state:"running",attributes:{step:3,steps:7,remaining_seconds:65}},
         "sensor.one":{state:"accepted", attributes:{recipe_id:3, title:"Soup",started:1}},
         "sensor.two":{state:"idle",attributes:{}}},
         callWS:async req => {
@@ -49,6 +50,13 @@ for (const language of ["en", "de"]) {
     await el("items").getByRole("button").click();
     assert.equal(await el("open").isDisabled(), true);
     await el("device").selectOption("one");
+    assert.equal(await el("kitchen").locator("#step").textContent(), language === "de" ? "Schritt 3 von 7" : "Step 3 of 7");
+    assert.match(await el("kitchen").locator("#timer").textContent(), /1:05/);
+    await page.evaluate(() => {
+      ha.states["sensor.cook_one"] = {state:"running",attributes:{elapsed_seconds:12}};
+      panel.hass = ha;
+    });
+    assert.equal(await el("kitchen").locator("#timer").textContent(), language === "de" ? "Verstrichen 0:12" : "Elapsed 0:12");
     const previous = language === "de" ? "Frühere Anfrage" : "Previous request";
     assert.match(await el("status").textContent(), new RegExp(previous));
     await el("open").click();
@@ -64,6 +72,7 @@ for (const language of ["en", "de"]) {
     });
     assert.match(await el("status").textContent(), /accepted|bestätigt/i);
     await el("device").selectOption("two");
+    assert.equal(await el("kitchen").locator("#timer").isVisible(), false);
     assert.equal(await el("status").textContent(), "");
     await el("url").fill("https://fixture.invalid/soup");
     await el("import").getByRole("button").click();
