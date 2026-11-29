@@ -243,6 +243,8 @@ def test_region_applies_to_sign_in_cloud_login_and_same_account_reconfiguration(
         assert flow._region == "DE"
         await flow.async_step_reconfigure({"region": "CY"})
         assert (sign_in["country"], sign_in["language"]) == ("CY", "en-CY")
+        pending = flow.hass.data[CONST["DOMAIN"]][CONST["DATA_FLOW_TOKENS"]][flow.flow_id]
+        assert pending[1] == "en-CY"
         await flow.async_step_login({"code": "EXAMPLE"})
         assert ZAEHLER.language == "en-US"
         assert (await flow.async_step_finish())["reason"] == "reconfigure_successful"

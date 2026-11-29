@@ -329,3 +329,36 @@ def test_english_reconfiguration_completion():
     assert 'lang="en"' in response.text and "Signed in" in response.text
     assert response.headers["Cache-Control"] == "no-store"
     assert response.headers["Referrer-Policy"] == "no-referrer"
+
+
+@pytest.mark.parametrize(("account_language", "browser_language", "expected_lang", "title"), [
+    ("en-CY", "de-DE,de;q=0.9", "en", "Sign-in complete"),
+    ("de-DE", "en-GB,en;q=0.9", "de", "Anmeldung abgeschlossen"),
+])
+def test_completion_uses_the_verified_accounts_language(account_language, browser_language,
+                                                        expected_lang, title):
+    manager = FakeFlowManager({"type": FlowResultType.CREATE_ENTRY})
+    manager.verschwindet_von_allein = True
+    hass = FakeHass({"flow1": ("tok1", account_language)}, manager)
+    request = Request({"code": "EXAMPLE", "state": _state()}, hass)
+    request.headers = {"Accept-Language": browser_language}
+
+    response = asyncio.run(VIEWS["McCallbackView"]().get(request))
+
+    assert response.status == 200
+    assert response.headers["Content-Language"] == expected_lang
+    assert f'lang="{expected_lang}"' in response.text
+    assert f"<title>{title}</title>" in response.text
+
+
+def test_missing_code_uses_the_selected_language_without_advancing_the_flow():
+    manager = FakeFlowManager({"type": FlowResultType.CREATE_ENTRY})
+    hass = FakeHass({"flow1": ("tok1", "en-CY")}, manager)
+    request = Request({"state": _state()}, hass)
+    request.headers = {"Accept-Language": "de-DE"}
+
+    response = asyncio.run(VIEWS["McCallbackView"]().get(request))
+
+    assert response.status == 400
+    assert "No sign-in code received" in response.text
+    assert manager.calls == []

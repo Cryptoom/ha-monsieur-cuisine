@@ -200,7 +200,7 @@ class McConfigFlow(ConfigFlow, domain=DOMAIN):
         token = secrets.token_urlsafe(8)
         self.hass.data.setdefault(DOMAIN, {}).setdefault(DATA_FLOW_TOKENS, {})[
             self.flow_id
-        ] = token
+        ] = (token, LOGIN_LANGUAGES[self._region])
         try:
             base = get_url(self.hass, allow_external=True, allow_internal=True)
         except NoURLAvailableError:

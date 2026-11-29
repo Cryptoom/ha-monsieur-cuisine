@@ -88,7 +88,7 @@ _MESSAGES = {
         "expired": "Sign-in expired or unknown",
         "failed": "Sign-in failed",
         "aborted": "Sign-in did not complete",
-        "finished": "Sign-in flow finished",
+        "finished": "Sign-in complete",
         "success": "Signed in",
         "retry": "Start sign-in again from Home Assistant.",
         "result": "Check the setup dialog in Home Assistant. You can close this tab.",
@@ -109,9 +109,8 @@ _MESSAGES = {
 }
 
 
-def _page(request: web.Request, outcome: str, reason: str = "") -> web.Response:
-    preferred = request.headers.get("Accept-Language", "de").split(",")[0].lower()
-    lang = "de" if preferred.startswith("de") else "en"
+def _page(language: str, outcome: str, reason: str = "") -> web.Response:
+    lang = "de" if language.lower().startswith("de") else "en"
     messages = _MESSAGES[lang]
     ok = outcome in {"success", "finished"}
     title = messages[outcome]
@@ -132,7 +131,8 @@ box-shadow:0 2px 16px rgba(0,0,0,.08);text-align:center">
 <p style="color:#444;line-height:1.5">{message}</p>
 </div></body></html>"""
     return web.Response(text=html, content_type="text/html",
-                        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+                        headers={"Content-Language": lang, "Cache-Control": "no-store",
+                                 "Referrer-Policy": "no-referrer"},
                         status=200 if ok else 400)
 
 
@@ -147,25 +147,33 @@ class McCallbackView(HomeAssistantView):
         hass: HomeAssistant = request.app["hass"]
         code = request.query.get("code")
         state = request.query.get("state", "")
+        browser_language = request.headers.get("Accept-Language", "de").split(",", 1)[0].strip()
         # Diagnose (keine Geheimnisse): nur Vorhandensein, keine Werte.
         _LOGGER.debug("MC-Callback: has_code=%s has_state=%s", bool(code), bool(state))
 
-        if not code or not state:
-            return _page(request, "missing")
+        if not state:
+            return _page(browser_language, "missing")
 
         try:
             data = _decode_state(state)
             flow_id = data["fid"]
             token = data.get("s")
             if not isinstance(flow_id, str) or not isinstance(token, str) or not token:
-                return _page(request, "invalid")
+                return _page(browser_language, "invalid")
         except Exception:  # noqa: BLE001
             _LOGGER.warning("MC-Callback: state nicht dekodierbar")
-            return _page(request, "invalid")
+            return _page(browser_language, "invalid")
 
         tokens = hass.data.get(DOMAIN, {}).get(DATA_FLOW_TOKENS, {})
-        if tokens.get(flow_id) != token:
-            return _page(request, "expired")
+        pending = tokens.get(flow_id)
+        if isinstance(pending, tuple):
+            expected_token, language = pending
+        else:
+            expected_token, language = pending, browser_language
+        if expected_token != token:
+            return _page(browser_language, "expired")
+        if not code:
+            return _page(language, "missing")
 
         try:
             result = await hass.config_entries.flow.async_configure(
@@ -174,7 +182,7 @@ class McCallbackView(HomeAssistantView):
             _LOGGER.debug("MC-Callback: async_configure -> %s", result.get("type"))
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Login-Callback fehlgeschlagen: %s", err)
-            return _page(request, "failed")
+            return _page(language, "failed")
 
         # Abschließen – aber nicht gleichzeitig mit dem Dialog.
         #
@@ -199,16 +207,16 @@ class McCallbackView(HomeAssistantView):
                 await asyncio.sleep(_VORTRITT_TAKT)
                 if _abschluss_beansprucht(hass, flow_id) or not _flow_offen(hass, flow_id):
                     _LOGGER.debug("MC-Callback: Dialog hat den Abschluss übernommen")
-                    return _page(request, "finished")
+                    return _page(language, "finished")
             try:
                 result = await hass.config_entries.flow.async_configure(flow_id)
             except UnknownFlow:
                 # Die Oberfläche war schneller und hat schon abgeschlossen.
                 _LOGGER.debug("MC-Callback: Flow war bereits abgeschlossen")
-                return _page(request, "success")
+                return _page(language, "success")
             except Exception as err:  # noqa: BLE001
                 _LOGGER.warning("MC-Callback: finish fehlgeschlagen: %s", err)
-                return _page(request, "failed")
+                return _page(language, "failed")
             _LOGGER.debug("MC-Callback: finish -> %s reason=%s",
                           result.get("type"), result.get("reason"))
 
@@ -219,7 +227,7 @@ class McCallbackView(HomeAssistantView):
                 # Für den Nutzer ist das ein Erfolg, kein Fehler.
                 _LOGGER.debug("MC-Callback: Abschluss lief schon (%s)",
                               result.get("reason"))
-                return _page(request, "success")
-            return _page(request, "aborted", result.get("reason", ""))
+                return _page(language, "success")
+            return _page(language, "aborted", result.get("reason", ""))
 
-        return _page(request, "success")
+        return _page(language, "success")
