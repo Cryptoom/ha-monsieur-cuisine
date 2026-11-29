@@ -137,11 +137,11 @@
     },
     "open_recipe_on_smart": {
       "name": "Auf dem Smart öffnen",
-      "description": "Fordert die Anzeige eines Katalogrezepts an. Bestätige am Smart, solange der Dialog sichtbar ist.",
+      "description": "Fordert die Anzeige eines Katalogrezepts oder eines privat in deinem Konto gespeicherten Rezepts an. Bestätige am Smart, solange der Dialog sichtbar ist.",
       "fields": {
         "recipe_id": {
-          "name": "Katalogrezept-ID",
-          "description": "Die ID des vorhandenen Monsieur-Cuisine-Rezepts."
+          "name": "Rezept-ID",
+          "description": "Verwende die ID aus dem Katalog oder aus dem gespeicherten Rezept unter Meine Rezepte."
         },
         "connect_if_needed": {
           "name": "Bei Bedarf mit Home Assistant verbinden",
@@ -185,7 +185,7 @@
       "message": "Kopple diesen Smart unter Einstellungen → Geräte & Dienste → Monsieur Cuisine → Konfigurieren."
     },
     "catalogue_unavailable": {
-      "message": "Das Katalogrezept konnte nicht gelesen werden."
+      "message": "Das Rezept konnte nicht geöffnet werden. Prüfe die Rezept-ID und ob dein eigenes Rezept im gewählten Konto als Privat gespeichert ist."
     },
     "await_existing": {
       "message": "Für diesen Smart läuft bereits eine Verbindungs- oder Rezeptanfrage."

@@ -194,7 +194,7 @@ async def _open_recipe(hass: HomeAssistant, call: ServiceCall) -> ServiceRespons
     client = account["client"]
     rid = call.data[ATTR_RECIPE_ID]
     try:
-        recipe = await client.get_recipe(rid)
+        recipe = await client.get_recipe_for_display(rid)
         title = recipe.get("name") or recipe.get("title")
         if str(recipe.get("id")) != str(rid) or not isinstance(title, str) or not title.strip():
             raise ValueError

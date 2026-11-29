@@ -106,7 +106,8 @@ save it as a draft in your Lidl account. Add a picture and save the recipe
 privately in the Monsieur Cuisine web editor.
 
 `monsieur_cuisine.open_recipe_on_smart` asks a paired Smart to display an
-existing catalogue recipe. Home Assistant needs an active connection to that
+existing catalogue recipe or a recipe saved as **Private** in the selected
+account. Use the recipe ID from its detail page. Home Assistant needs an active connection to that
 Smart. Confirm **Open** on the appliance to see the recipe overview. Home
 Assistant shows the response in **Recipe request**. Opening a personal recipe
 created through the web editor still needs an end-to-end device test.

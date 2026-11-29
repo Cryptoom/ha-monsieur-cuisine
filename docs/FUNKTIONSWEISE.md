@@ -108,8 +108,9 @@ Assistant lässt sich zuerst die Vorschau prüfen und danach ein Entwurf im
 Lidl-Konto speichern. Das Rezeptbild ergänzt du im Webeditor von Monsieur
 Cuisine. Dort kannst du das Rezept privat speichern.
 
-`monsieur_cuisine.open_recipe_on_smart` fordert ein bestehendes Katalogrezept
-auf dem gekoppelten Smart an. Dazu braucht Home Assistant eine aktive Verbindung
+`monsieur_cuisine.open_recipe_on_smart` fordert ein Katalogrezept oder ein im
+gewählten Konto als **Privat** gespeichertes Rezept auf dem gekoppelten Smart an.
+Die Rezept-ID findest du auf der Detailseite. Home Assistant braucht eine aktive Verbindung
 zu diesem Smart. Nach deiner Bestätigung am Gerät erscheint die Rezeptübersicht.
 Home Assistant zeigt die Rückmeldung im Sensor für die Rezeptanfrage. Die
 Übergabe eines eigenen, im Webeditor privat gespeicherten Rezepts ist noch am
@@ -117,7 +118,7 @@ Gerät zu prüfen.
 
 Für ein Lieblingsrezept kannst du eine Schaltfläche auf dein HA-Dashboard
 legen. Wähle als Tippaktion *Aktion ausführen* und hinterlege in *Auf dem Smart
-öffnen* einmal die Katalog-ID. Gib der Schaltfläche den
+öffnen* einmal die Rezept-ID. Gib der Schaltfläche den
 Rezeptnamen. Wenn HA aktiv mit dem Smart verbunden ist, fordert ein Tipp das
 Rezept am Gerät an. [Schaltflächen in Home Assistant](https://www.home-assistant.io/dashboards/button/)
 

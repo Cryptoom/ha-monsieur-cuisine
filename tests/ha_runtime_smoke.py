@@ -59,6 +59,9 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.device_calls = []
         self.device_http_status = 200
         self.connect_reply = None
+        self.catalogue_error = (409, 40002)
+        self.private_recipe = {"id": 18, "translationId": 918, "title": "Fixture potato soup",
+                               "status": "private-publish", "languageLocale": "en-US"}
 
         async def handle(request):
             self.requests.append((request.method, request.path, request.headers.get("Accept-Language")))
@@ -96,6 +99,13 @@ class CyprusAccount(IsolatedAsyncioTestCase):
                     data = "OK"
             elif request.path == "/api/v2/recipes/17":
                 data = {"recipe": {"id": 17, "name": "Fixture recipe"}}
+            elif request.path == "/api/v2/recipes/18":
+                status, code = self.catalogue_error
+                return web.json_response({"code": code}, status=status)
+            elif request.path == "/api/v3/auth/user/recipes/18":
+                if self.private_recipe is None:
+                    return web.json_response({"code": 403}, status=403)
+                data = {"recipe": self.private_recipe}
             elif request.path.endswith("/shoppingList"):
                 data = self.shopping
             elif "/weeklyPlanner/detail/" in request.path:
@@ -192,6 +202,58 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.assertEqual(len(self.device_calls), 4)
         self.assertEqual(live.recipe_requests.by_device["test-smart"].status, "delivery_unknown")
         live.recipe_requests.close()
+
+    async def test_open_private_recipe_uses_its_owner_and_its_original_id(self):
+        self.devices = [{"id": "test-smart", "modelName": "MC3.0"}]
+        await self.runtime["coordinator"].async_refresh()
+        data = {**self.entry.data, CONF_SMART_PAIRINGS: {
+            "test-smart": {"companion_id": "fixture", "token": "fixture-device-token"}}}
+        object.__setattr__(self.entry, "data", MappingProxyType(data))
+        service = self.hass.services.async_call
+        params = {"recipe_id": 18, "connect_if_needed": True}
+        saved_recipe = self.private_recipe
+        owner_path = "/api/v3/auth/user/recipes/18"
+
+        for error in [(403, 40002), (409, 99999), (503, 40002)]:
+            with self.subTest(catalogue_error=error):
+                self.catalogue_error = error
+                self.requests.clear()
+                with self.assertRaises(HomeAssistantError) as failed:
+                    await service(DOMAIN, SERVICE_OPEN_RECIPE, params, blocking=True)
+                self.assertEqual(failed.exception.translation_key, "catalogue_unavailable")
+                self.assertNotIn(owner_path, [path for _, path, _ in self.requests])
+                self.assertEqual(self.device_calls, [])
+
+        self.catalogue_error = (409, 40002)
+        for record in [None, {**saved_recipe, "status": "draft"}, {**saved_recipe, "id": 19}]:
+            with self.subTest(record=record):
+                self.private_recipe = record
+                self.requests.clear()
+                with self.assertRaises(HomeAssistantError) as failed:
+                    await service(DOMAIN, SERVICE_OPEN_RECIPE, params, blocking=True)
+                self.assertEqual(failed.exception.translation_key, "catalogue_unavailable")
+                self.assertIn(("GET", owner_path, "en-US"), self.requests)
+                self.assertEqual(self.device_calls, [])
+
+        self.private_recipe = saved_recipe
+        live = self.runtime[DATA_LIVE]
+        self.addCleanup(live.recipe_requests.close)
+        live._verarbeiten(DeviceStatus(device_id="test-smart", app_connecting_id="fixture",
+                                       iot_connection_status="CONNECT", event_timestamp=int(datetime.now(UTC).timestamp())))
+        self.requests.clear()
+        result = await service(DOMAIN, SERVICE_OPEN_RECIPE, params, blocking=True, return_response=True)
+        self.assertEqual([path for _, path, _ in self.requests],
+                         ["/api/v2/recipes/18", owner_path, "/iot/v1/sendCommand"])
+        self.assertEqual(result["status"], "awaiting_confirmation")
+        self.assertEqual(result["recipe_id"], 18)
+        self.assertEqual(len(self.device_calls), 1)
+        command = json.loads(self.device_calls[0][0]["ExecuteInfo"])
+        self.assertEqual(json.loads(command["data"]),
+                         {"RecipeId": 18, "RecipeName": "Fixture potato soup", "language": "en-US"})
+        live._verarbeiten(DeviceStatus(device_id="test-smart", app_connecting_id="fixture",
+                                       event_timestamp=int(datetime.now(UTC).timestamp()),
+                                       extra_info='{"command":2,"isAllowed":true,"recipeID":18}'))
+        self.assertEqual(live.recipe_requests.by_device["test-smart"].status, "accepted")
 
     async def test_switch_requires_consent_and_a_matching_device_confirmation(self):
         self.devices = [{"id": "test-smart", "modelName": "MC3.0"}]

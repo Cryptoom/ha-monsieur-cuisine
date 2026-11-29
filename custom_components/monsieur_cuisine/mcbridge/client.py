@@ -18,6 +18,7 @@ from typing import Any, Awaitable, Callable
 
 import aiohttp
 
+from .payload import STATUS_PRIVATE
 from .smart import connect_request, open_recipe_request, pairing_request
 
 API_BASE = "https://mc-api.tecpal.com"
@@ -220,6 +221,20 @@ class McClient:
 
     async def get_own_recipe(self, recipe_id: int) -> dict[str, Any]:
         return (await self._request("GET", f"api/v3/auth/user/recipes/{recipe_id}"))["recipe"]
+
+    async def get_recipe_for_display(self, recipe_id: int) -> dict[str, Any]:
+        """Resolve a catalogue recipe or a privately published recipe owned by this account."""
+        try:
+            return await self.get_recipe(recipe_id)
+        except McApiError as err:
+            # The catalogue returns this exact response for a privately published recipe.
+            if (err.status, err.code) != (409, 40002):
+                raise
+
+        recipe = await self.get_own_recipe(recipe_id)
+        if recipe.get("status") != STATUS_PRIVATE:
+            raise ValueError("The personal recipe must be saved privately to open on the Smart")
+        return recipe
 
     async def create_recipe(self, payload: dict[str, Any]) -> dict[str, Any]:
         return (await self._request("POST", "api/v3/auth/user/recipes/", json=payload))["recipe"]

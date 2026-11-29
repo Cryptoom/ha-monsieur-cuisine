@@ -40,6 +40,7 @@
 |---|---|
 | **Import a personal recipe** (`monsieur_cuisine.send_recipe`) from a schema.org recipe page or Recipe JSON | ✅ Preview the machine steps with `dry_run: true`, then save a draft in your Lidl account. |
 | **Open a catalogue recipe on the Smart** (`monsieur_cuisine.open_recipe_on_smart`) | ✅ Tested on a paired MC Smart in Cyprus. Confirm **Open** on the appliance to display the recipe overview. Start cooking from that overview. |
+| **Open a private recipe from My Recipes** | The same action reads the privately saved recipe from the selected account. The lookup was verified with a real Cyprus account. Display on the Smart awaits a device test. |
 | **Step translator**: “30 sec/speed 5”, “10 min/100 °C/reverse/speed 1”, “weigh 250 g” → device values | ✅ |
 | Sensor *Own recipes* | ✅ |
 | Diagnostic *Cloud connection* | ✅ Latest status from the cloud device list, normally refreshed every 15 minutes. Cooking updates arrive separately. |
@@ -71,12 +72,12 @@ Only two Monsieur Cuisine models expose a live status over the cloud and are cov
 | MC2.0 | MC Connect | – not networked |
 | MC1.1 | MC Plus | – not networked |
 
-The integration reads status and account data, imports recipes into your account and can request an existing catalogue recipe on a paired Smart. Cooking starts at the appliance.
+The integration reads status and account data, imports recipes into your account and can request a catalogue or privately saved recipe on a paired Smart. Cooking starts at the appliance.
 
 ### Open a recipe on the Smart
 
 1. Open **Settings → Devices & services → Monsieur Cuisine → Configure** in Home Assistant on your phone. On the Smart, open **Settings → Connections**. Select **Scan the QR code with your phone** in HA and photograph the current code with its white border in view. If you have already copied the current QR text on your phone, choose **Enter QR text** on the same page.
-2. In **Developer Tools → Actions**, choose **Open on Monsieur Cuisine Smart** and enter the catalogue recipe ID. Select the account or Smart if you have several.
+2. In **Developer Tools → Actions**, choose **Open on Monsieur Cuisine Smart**. Enter the catalogue recipe ID or the `recipe-id` from the saved detail page under **My Recipes**. Select the account or Smart if you have several.
 3. Select **Connect to Home Assistant if needed** when you want HA to use the active connection. The Smart supports one active controller. Switching can end the current phone connection. Pairing is retained. HA waits for the Smart to identify HA as the connected controller before requesting the recipe.
 4. Choose **Open** or **Deny** before the countdown on the Smart expires. **Recipe request** reports the appliance's reply, or **No matching reply** when Home Assistant's observation window ends. The live cooking state updates when you enter the cooking guide.
 
