@@ -100,16 +100,21 @@ never bypassed.
 
 ## Recipes
 
-The integration converts a recipe (from a web page with schema.org data or as
-JSON) into a Monsieur Cuisine recipe with **machine steps** and creates it in your
-own account (as a draft at first). A recipe published as "private" appears on the
-device but requires a recipe image; uploading the image currently has to be done
-via the website.
+`monsieur_cuisine.send_recipe` converts a schema.org recipe page or Recipe JSON
+into a personal recipe with machine steps. Preview it in Home Assistant, then
+save it as a draft in your Lidl account. Add a picture and save the recipe
+privately in the Monsieur Cuisine web editor.
 
-## What the integration does NOT do
+`monsieur_cuisine.open_recipe_on_smart` asks a paired Smart to display an
+existing catalogue recipe. Home Assistant needs an active connection to that
+Smart. Confirm **Open** on the appliance to see the recipe overview. Home
+Assistant shows the response in **Recipe request**. Opening a personal recipe
+created through the web editor still needs an end-to-end device test.
 
-- It **sends no control commands** to the device (no start, stop, temperature
-  setting). It only reads the status.
+## Cooking and account access
+
+- Start cooking, change the temperature and operate the motor on the Smart.
+  Home Assistant receives the cooking status over the cloud.
 - It bypasses **no captcha** and stores no credentials in clear text in logs.
 - It talks to **your own account only**, with gentle intervals.
 

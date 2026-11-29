@@ -19,7 +19,7 @@
 > cloud interface of the Monsieur Cuisine app. May break at any time if the vendor changes things.
 > For your own account only, gentle polling (max. 1 request/second, every 15 minutes).
 
-**Cyprus / English fork, v0.5.2.** Choose **Cyprus (English)** during setup. The Lidl sign-in page and the Home Assistant confirmation use the selected account language. The Cyprus sign-in parameters are `country_code=CY` and `language=en-CY`. Cloud requests and new recipes use en-US, the English Monsieur Cuisine catalogue locale. Existing upstream entries retain their German settings until you select **Reconfigure** and sign in to the same account. Confirm your shopping list and planner against the companion app after setup. Original integration by [MrVain74](https://github.com/MrVain74/ha-monsieur-cuisine).
+**Cyprus (English) and Germany (German).** Choose your account region during setup. The Lidl sign-in page and the Home Assistant confirmation use the selected account language. Cyprus uses `en-CY` for sign-in and `en-US` for the Monsieur Cuisine recipe catalogue and new drafts. Germany uses `de-DE`. Existing upstream entries retain their German settings until you select **Reconfigure** and sign in to the same account. Original integration by [MrVain74](https://github.com/MrVain74/ha-monsieur-cuisine).
 
 👉 **Setup guide:** [`docs/SETUP.md`](docs/SETUP.md) · **How it works:** [`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md) · Deutsch: [Einrichtung](docs/EINRICHTUNG.md) · [Funktionsweise](docs/FUNKTIONSWEISE.md)
 
@@ -38,14 +38,15 @@
 
 | Feature | State |
 |---|---|
-| **Send recipe** (`monsieur_cuisine.send_recipe`): a recipe page (schema.org/Recipe, e.g. Chefkoch, Mealie) or JSON → your own recipe with **machine steps** | ✅ format verified |
+| **Import a personal recipe** (`monsieur_cuisine.send_recipe`) from a schema.org recipe page or Recipe JSON | ✅ Preview the machine steps with `dry_run: true`, then save a draft in your Lidl account. |
+| **Open a catalogue recipe on the Smart** (`monsieur_cuisine.open_recipe_on_smart`) | ✅ Tested on a paired MC Smart in Cyprus. Confirm **Open** on the appliance to display the recipe overview. Start cooking from that overview. |
 | **Step translator**: “30 sec/speed 5”, “10 min/100 °C/reverse/speed 1”, “weigh 250 g” → device values | ✅ |
 | Sensor *Own recipes* | ✅ |
-| Diagnostic *Cloud connection* (device currently connected to the cloud) | ✅ |
+| Diagnostic *Cloud connection* | ✅ Latest status from the cloud device list, normally refreshed every 15 minutes. Cooking updates arrive separately. |
 | Sign-in (Lidl login directly in Home Assistant) | ✅ setup dialog |
 | **Live cooking status** (cooking state, mode, target temperature, speed, remaining time, recipe & step, preheating, scale) | ✅ via the cloud (gRPC push), decoded – for the MC Smart |
 | **Shopping list** as a to-do list, **weekly planner** as a calendar | ✅ read-only (ticking/adding still to come) |
-| Save recipe as “private” (shows up on the device) | ⏳ needs image upload – draft for now, add the picture on the website |
+| **Finish a personal recipe with a picture** | Add the picture to the draft and save it privately on the Monsieur Cuisine website. Image upload from Home Assistant is pending. |
 
 ## Entities
 
@@ -53,6 +54,7 @@ Set up on the device *Monsieur Cuisine*:
 
 - **Sensors** (live while cooking): cooking state, mode, target temperature, speed, remaining time, recipe, step. Live values are available on the MC Smart; while the device is off they read *unavailable*.
 - **Binary sensors**: preheating, scale active, cloud connection (diagnostic).
+- **Sensor** *Recipe request* tracks the last request from Home Assistant for this Smart, including the recipe title and the appliance's acceptance or refusal.
 - **Sensor** *Own recipes*: number of your own recipes.
 - **To-do list** *Shopping list* and **calendar** *Weekly planner* from your account (read-only for now).
 
@@ -76,7 +78,9 @@ The integration reads status and account data, imports recipes into your account
 1. Open **Settings → Devices & services → Monsieur Cuisine → Configure** in Home Assistant on your phone. On the Smart, open **Settings → Connections**. Select **Scan the QR code with your phone** in HA and photograph the current code with its white border in view. If you have already copied the current QR text on your phone, choose **Enter QR text** on the same page.
 2. In **Developer Tools → Actions**, choose **Open on Monsieur Cuisine Smart** and enter the catalogue recipe ID. Select the account or Smart if you have several.
 3. Select **Connect to Home Assistant if needed** when you want HA to use the active connection. The Smart supports one active controller. Switching can end the current phone connection. Pairing is retained. HA waits for the Smart to identify HA as the connected controller before requesting the recipe.
-4. Confirm the recipe prompt on the Smart. The **Recipe request** sensor shows a matching acceptance, refusal or the end of HA's 60-second observation window.
+4. Choose **Open** or **Deny** before the countdown on the Smart expires. **Recipe request** reports the appliance's reply, or **No matching reply** when Home Assistant's observation window ends. The live cooking state updates when you enter the cooking guide.
+
+For a favourite recipe, add a **Button** card to your dashboard. Set its tap action to **Perform action**, choose **Open on Monsieur Cuisine Smart** and enter the catalogue recipe ID once. Give the button the recipe's name. With Home Assistant actively connected, one tap asks the Smart to open that recipe. [Home Assistant button card](https://www.home-assistant.io/dashboards/button/)
 
 ## Example
 
@@ -102,7 +106,7 @@ warnings: []
 ```
 
 Without `dry_run` the recipe is created as a **draft** in your account (`recipe_id` in the response).
-With `recipe_id` an existing recipe of yours is overwritten.
+Pass that ID to update the same draft. Updating a previously private recipe through this action saves it as a draft again.
 
 ## Translator limitations
 
