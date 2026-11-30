@@ -236,9 +236,9 @@ class McClient:
         rows = []
         page = 1
         while True:
-            # The request of the manufacturer's favourites page: 12 per page, newest first.
-            data = await self._request("GET", f"api/v2/bookmarks/recipe/details/page/{page}/size/12",
-                                       params={"sortBy[0][field]": "date", "sortBy[0][direction]": "DESC"})
+            # The page size of the manufacturer's favourites page. Its sortBy parameters are
+            # refused here (HTTP 422, code 10005, observed on 30 November 2026).
+            data = await self._request("GET", f"api/v2/bookmarks/recipe/details/page/{page}/size/12")
             batch = data.get("bookmarks") if isinstance(data, dict) else None
             if not isinstance(batch, list):
                 raise ValueError("Unknown bookmarks format")
