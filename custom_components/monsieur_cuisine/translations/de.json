@@ -218,6 +218,28 @@
           "description": "Bei mehreren geladenen Konten erforderlich."
         }
       }
+    },
+    "copy_shopping_list": {
+      "name": "Einkaufsliste in eine To-do-Liste übernehmen",
+      "description": "Übernimmt die offenen Positionen der Monsieur-Cuisine-Einkaufsliste in eine andere To-do-Liste (zum Beispiel eine lokale To-do-Liste). Eine Wiederholung legt nichts doppelt an: Eine geänderte Menge aktualisiert den vorhandenen Eintrag, dort Abgehaktes bleibt abgehakt.",
+      "fields": {
+        "target": {
+          "name": "Ziel-Liste",
+          "description": "Eine To-do-Liste, die Beschreibungen speichern kann, zum Beispiel Lokale To-do-Liste."
+        },
+        "include_staples": {
+          "name": "Vorrat einbeziehen",
+          "description": "Auch Salz, Öl, getrocknete Kräuter und Ähnliches übernehmen, das meist vorhanden ist."
+        },
+        "config_entry_id": {
+          "name": "Konto",
+          "description": "Nur bei mehreren Monsieur-Cuisine-Konten nötig."
+        },
+        "dry_run": {
+          "name": "Nur Vorschau",
+          "description": "Melden, was hinzukäme oder aktualisiert würde, ohne die Liste zu ändern."
+        }
+      }
     }
   },
   "options": {

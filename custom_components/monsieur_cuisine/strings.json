@@ -218,6 +218,28 @@
           "description": "Required when more than one account is loaded."
         }
       }
+    },
+    "copy_shopping_list": {
+      "name": "Copy shopping list to a to-do list",
+      "description": "Copies the open lines of the Monsieur Cuisine shopping list into another to-do list (for example a Local To-do list). Repeating it adds nothing twice: a changed quantity updates the existing item, items ticked off there stay ticked off.",
+      "fields": {
+        "target": {
+          "name": "Target list",
+          "description": "A to-do list that can store item descriptions, for example Local To-do."
+        },
+        "include_staples": {
+          "name": "Include staples",
+          "description": "Also copy salt, oil, dried herbs and similar items that are usually at home."
+        },
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Needed only with more than one Monsieur Cuisine account."
+        },
+        "dry_run": {
+          "name": "Preview only",
+          "description": "Report what would be added or updated without changing the list."
+        }
+      }
     }
   },
   "options": {

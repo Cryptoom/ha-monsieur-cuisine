@@ -15,7 +15,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import CONF_COMPANION_APP_ID, CONF_REGION, CONF_SMART_PAIRINGS, DOMAIN, LIVE_MODEL, SERVICE_SEND_RECIPE
 
-from .mcbridge.account import search_key, shopping_groups, planner_windows
+from .mcbridge.account import aisle, search_key, shopping_groups, planner_windows
 from .mcbridge.client import McApiError
 
 COMMAND = f"{DOMAIN}/recipes"
@@ -178,10 +178,12 @@ async def panel_command(hass, connection, msg):
         if shopping is None:
             raise HomeAssistantError("shopping_unavailable")
         categories, recipes = shopping_groups(shopping)
-        def serialize(groups):
-            return [{"name": name, "items": [{"text": item.summary, "done": item.ticked} for item in items]}
+        def serialize(groups, with_aisle):
+            return [{"name": name, "items": [{"text": item.summary, "done": item.ticked,
+                                              **({"aisle": aisle(name, item.summary)} if with_aisle else {})}
+                                             for item in items]}
                     for name, items in groups]
-        result = {"categories": serialize(categories), "recipes": serialize(recipes)}
+        result = {"categories": serialize(categories, True), "recipes": serialize(recipes, False)}
     elif action == "search":
         needle = search_key(msg["query"])
         page = msg["page"]

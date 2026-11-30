@@ -541,6 +541,39 @@ class CyprusAccount(IsolatedAsyncioTestCase):
                 await command(self.hass, connection, {"id":4,"action":"search","account":self.entry.entry_id})
             self.assertEqual(len(self.requests), before)
 
+    async def test_copy_shopping_list_to_a_household_todo_without_duplicates(self):
+        from homeassistant.core import SupportsResponse
+        items, calls = [], []
+
+        async def get_items(call):
+            return {"todo.household": {"items": [dict(item) for item in items]}}
+
+        async def add_item(call):
+            calls.append(("add", call.data["item"]))
+            items.append({"uid": f"u{len(items)}", "summary": call.data["item"],
+                          "description": call.data["description"], "status": "needs_action"})
+
+        async def update_item(call):
+            calls.append(("update", call.data["item"], call.data["rename"]))
+
+        self.hass.services.async_register("todo", "get_items", get_items, supports_response=SupportsResponse.ONLY)
+        self.hass.services.async_register("todo", "add_item", add_item)
+        self.hass.services.async_register("todo", "update_item", update_item)
+        self.hass.states.async_set("todo.household", "0", {"supported_features": 127})
+        service = self.hass.services.async_call
+        data = {"target": "todo.household"}
+        preview = await service(DOMAIN, "copy_shopping_list", {**data, "dry_run": True}, blocking=True, return_response=True)
+        self.assertEqual((preview["added"], calls), (1, []))
+        first = await service(DOMAIN, "copy_shopping_list", data, blocking=True, return_response=True)
+        self.assertEqual((first["added"], first["unchanged"]), (1, 0))
+        self.assertEqual(calls, [("add", "½ cup peas")])
+        self.assertIn(f"monsieur-cuisine:{self.entry.entry_id}:peas", items[0]["description"])
+        again = await service(DOMAIN, "copy_shopping_list", data, blocking=True, return_response=True)
+        self.assertEqual((again["added"], again["updated"], again["unchanged"]), (0, 0, 1))
+        self.hass.states.async_set("todo.plain", "0", {"supported_features": 1})
+        with self.assertRaises(HomeAssistantError):
+            await service(DOMAIN, "copy_shopping_list", {"target": "todo.plain"}, blocking=True, return_response=True)
+
     async def test_service_preview_write_and_explicit_account(self):
         service = self.hass.services.async_call
         data = {"recipe": {"@type": "Recipe", "name": "Soup", "recipeInstructions": ["30 sec/speed 5"]},

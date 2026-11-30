@@ -1,6 +1,6 @@
 ---
 name: monsieur-cuisine-recipes
-description: Prepare a personal recipe for Monsieur Cuisine Smart, check its machine steps, save it privately with a cover photo, or request that a paired Smart open it through Home Assistant.
+description: Prepare a personal recipe for Monsieur Cuisine Smart, check its machine steps, save it privately with a cover photo, request that a paired Smart open it through Home Assistant, or carry the weekly shopping list into the household's own to-do list.
 ---
 
 # Monsieur Cuisine recipes
@@ -65,6 +65,20 @@ For a request such as “Find three meat-free halloumi recipes for two, ready in
 With a connected HA-MCP client, call `ha_call_service` with domain `monsieur_cuisine`, service `send_recipe`, `return_response: true` and data containing the chosen `config_entry_id`, the source `url` or structured `recipe`, and `dry_run: true`. Read `service_response`. Compare any weighed amount with the ingredient unit and keep an ambiguous volume as an instruction. Before saving, bind the reviewed structured recipe to the selected account. A URL fetched again can return different content. If only a URL is available, use the native HA panel's reviewed draft workflow. An incomplete result after a create operation requires checking the existing drafts before another create.
 
 For “Was steht morgen im Wochenplan?”, use the user's Monsieur Cuisine calendar and the local day in the HA time zone. For the shopping list, distinguish open and completed items. Use the remaining-time sensor for a countdown and report the last device update when its freshness is in doubt. A household can use the same calendar, to-do list and recipe panel directly in HA.
+
+## Weekly shopping into the household's list
+
+The Monsieur Cuisine list stays the source: recipes on the weekly plan put their ingredients there. Ask once which list the household actually shops from and in which languages, or read it from the user's own notes. Household names, lists and shops never go into this repository.
+
+**A to-do list in Home Assistant.** Call `monsieur_cuisine.copy_shopping_list` with `target` (a to-do list that stores descriptions, for example Local To-do), first with `dry_run: true`, then without. The response counts `added`, `updated`, `unchanged`, `skipped_staples` and lists `problems`. Open lines are copied with the same totals the panel shows. Lines already ticked off in Monsieur Cuisine are bought and stay out. Staples (salt, oil, dried herbs) stay out unless `include_staples: true`. Each copied item carries the marker `monsieur-cuisine:<account>:<ingredient>` in its description: a repeated copy updates a changed quantity on the same item, reopens it, and leaves unchanged items alone, including ones the household ticked off in that list. A `missing` or `collision` problem names a line that needs a person's decision, nothing is merged silently. The recipe panel offers the same as **Copy to to-do list** on the shopping tab.
+
+**Another list, for example a reminders app through its own connector.** Read the list's current items first and edit existing items by their ID instead of adding a second list or duplicates. Then:
+- One item per purchase. Add up the same ingredient in the same unit; keep the recipe amount, the total needed and the pack to buy as separate facts. A household quantity without weight (one celeriac) stays a count.
+- Name each item in every language the household shops in, and keep notes in that language too.
+- Offer an alternative only with its ratio and its limits (another squash for Hokkaido at the same cleaned weight; stock cubes as the liquid needed plus the dosage printed on that product). Never claim a universal 1:1 swap. One substitute that covers two lines is bought once (streaky bacon for diced bacon and smoked pork belly together).
+- Keep staples in a separate group or leave them out as the household prefers.
+- Keep "listed online", "orderable" and "in stock at that branch" apart. Nothing is ordered or bought.
+- After writing, read the list back and report what changed. Leave no tool signature in item notes.
 
 ## Reviewed private import in HA
 
