@@ -8,8 +8,8 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable
 
-from .models import (CATEGORIES_EN, COMPLEXITY_EN, MAX_RECIPE_DESCRIPTION, MAX_TITLE, Ingredient,
-                     IngredientGroup, Recipe)
+from .models import (CATEGORIES_DE, CATEGORIES_EN, COMPLEXITY_EN, MAX_RECIPE_DESCRIPTION, MAX_TITLE,
+                     Ingredient, IngredientGroup, Recipe)
 from .translator import map_ingredient, parse_ingredient_line, translate_step
 
 
@@ -68,19 +68,23 @@ def from_schema_org(data: dict[str, Any], *, language: str = "de-DE") -> Recipe:
         preparation_min=_iso_minutes(data.get("prepTime")) or max(total - cooking, 0) * bool(cooking),
         ready_in_min=total or cooking,
     )
+    # schema.org has no difficulty. The manufacturer requires one. Medium is the import default.
     if english:
-        # schema.org has no difficulty. The manufacturer requires one and lists Medium second.
         r.complexity_id = COMPLEXITY_EN["medium"]
-        r.warnings.append("Difficulty is not part of the recipe data. Medium is used.")
-        named = data.get("recipeCategory") or []
-        for name in [named] if isinstance(named, str) else named:
-            key = " ".join(str(name).casefold().replace(" and ", " & ").split())
-            if key in CATEGORIES_EN and CATEGORIES_EN[key] not in r.category_ids:
-                r.category_ids.append(CATEGORIES_EN[key])
-            elif key not in CATEGORIES_EN:
-                r.warnings.append(f"Category not available in the manufacturer editor: {name}")
-        if not r.category_ids:
-            r.warnings.append("No category. Add recipeCategory, for example Soups & stews.")
+    r.warnings.append("Difficulty is not part of the recipe data. Medium is used." if english else
+                      "Die Schwierigkeit steht nicht in den Rezeptdaten. Es wird Mittel verwendet.")
+    categories = CATEGORIES_EN if english else CATEGORIES_DE
+    named = data.get("recipeCategory") or []
+    for name in [named] if isinstance(named, str) else named:
+        key = " ".join(str(name).casefold().replace(" and ", " & ").replace(" und ", " & ").split())
+        if key in categories and categories[key] not in r.category_ids:
+            r.category_ids.append(categories[key])
+        elif key not in categories:
+            r.warnings.append((f"Category not available in the manufacturer editor: {name}" if english else
+                               f"Kategorie im Hersteller-Editor nicht vorhanden: {name}"))
+    if not r.category_ids:
+        r.warnings.append("No category. Add recipeCategory, for example Soups & stews." if english else
+                          "Keine Kategorie. Bitte recipeCategory ergänzen, zum Beispiel Suppen & Eintöpfe.")
     if r.preparation_min < 1:
         r.warnings.append("Preparation time missing. Saving privately needs at least 1 minute. Add prepTime to the recipe data."
                           if english else

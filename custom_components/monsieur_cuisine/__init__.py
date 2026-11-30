@@ -336,6 +336,13 @@ def _register_services(hass: HomeAssistant) -> None:
                                       "landscapeIsAiGenerated": cover["ai_generated"]}
                 result = await client.create_recipe(payload)
                 stored = await client.get_own_recipe(result["id"])
+                if stored.get("status") != STATUS_PRIVATE:
+                    # The service keeps a new recipe as a draft. Its own editor then saves
+                    # the same recipe once more as private (observed on 30 November 2026).
+                    final = build_payload(recipe, status=STATUS_PRIVATE, existing=stored)
+                    final.update({field: payload[field] for field in ("detailsImage", "thumbnail")})
+                    await client.update_recipe(result["id"], final)
+                    stored = await client.get_own_recipe(result["id"])
                 if not saved_as_reviewed(stored, payload):
                     raise HomeAssistantError("Private recipe verification incomplete. Check My Recipes.")
                 result = stored

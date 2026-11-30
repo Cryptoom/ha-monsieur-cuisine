@@ -118,7 +118,9 @@ class CyprusAccount(IsolatedAsyncioTestCase):
             elif request.path == "/api/v3/auth/user/recipes/123":
                 if request.method == "PUT":
                     self.writes.append(await request.json())
-                data = {"recipe": {"id": 123, "status": "draft", **self.writes[-1]}}
+                    self.stored_status = self.writes[-1]["status"]
+                # Like the service, keep a new recipe as a draft until it is saved again.
+                data = {"recipe": {**self.writes[-1], "id": 123, "status": self.stored_status}}
             elif request.path.endswith("/shoppingList"):
                 data = self.shopping
             elif "/weeklyPlanner/detail/" in request.path:
@@ -126,6 +128,7 @@ class CyprusAccount(IsolatedAsyncioTestCase):
             elif request.path.rstrip("/").endswith("/recipes"):
                 if request.method == "POST":
                     self.writes.append(await request.json())
+                    self.stored_status = "draft"
                     data = {"recipe": {"id": 123, "status": "draft"}}
                 else:
                     data = {"recipes": [], "total": 0}
@@ -418,7 +421,13 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.assertEqual(self.writes[0]["servingSizes"][0]["preparationTime"], 5)
         self.assertEqual(self.writes[0]["servingSizes"][0]["readyInTime"], 20)
         self.assertEqual(self.writes[0]["thumbnail"]["landscapeMediaId"], 21)
-        self.assertEqual(len(self.writes), 1)
+        # One create, then one private save of the same recipe with both images kept.
+        self.assertEqual([path for method, path, _ in self.requests if method in ("POST", "PUT")],
+                         ["/api/v3/auth/user/recipes/", "/api/v3/auth/user/recipes/123"])
+        self.assertEqual(len(self.writes), 2)
+        self.assertEqual(self.writes[1]["status"], "private-publish")
+        for field in ("thumbnail", "detailsImage"):
+            self.assertEqual(self.writes[1][field], self.writes[0][field])
 
     async def test_panel_frozen_preview_and_recovery_after_lost_reply(self):
         from inspect import unwrap

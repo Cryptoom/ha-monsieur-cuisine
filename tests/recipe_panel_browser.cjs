@@ -39,6 +39,7 @@ for (const language of ["en", "de"]) {
           if (req.action === "shopping") return {
             categories:[{name:"Vegetables",items:[{text:"540 g onions",done:false}]}],
             recipes:[{name:"Classic lángos",items:[{text:"100 g milk",done:false}]}]};
+          if (req.action === "search" && window.unfinished) return {items:[], total:0, pending:{title:"Brot", token:"t"}};
           if (req.action === "search") return {items:[...(req.account === "A" ? [{id:2,title:"Pumpkin soup",source:"shopping",duration:35}] : []),{id:3,title:req.account === "A" ? "Soup" : "Brot",
             status:"private-publish",image:"https://fixture.invalid/photo"}],total:req.account === "A" ? 2 : 1};
           if (req.action === "preview") return {preview:"Soup: mix", token:"frozen"};
@@ -161,6 +162,27 @@ for (const language of ["en", "de"]) {
     assert.equal(await el("url").inputValue(), "");
     assert.equal(await el("preview").textContent(), "");
     assert.equal(await el("items").locator("strong").textContent(), "Brot");
+    // Comparing drafts after an unconfirmed save lists the account's own recipes without the catalogue.
+    await page.evaluate(() => { window.unfinished = true; });
+    await el("find").getByRole("button").click();
+    await el("compare").click();
+    await page.waitForFunction(() => !panel.busy);
+    const searches = await page.evaluate(() => calls.filter(req => req.action === "search").slice(-2));
+    assert.deepEqual(searches.map(req => [req.query, req.include_catalog]), [["", true], ["Brot", false]]);
+    // The tab row stays on one line and Back keeps its own line below it.
+    for (const width of [360, 390]) {
+      await page.setViewportSize({width,height:800});
+      await page.locator("[data-page=planner]").click();
+      const rows = await page.evaluate(() => new Set(Array.from(
+        panel.shadowRoot.querySelectorAll("#views button"), b => Math.round(b.getBoundingClientRect().top))).size);
+      assert.equal(rows, 1);
+      assert.equal(await page.evaluate(() => {
+        const nav = panel.shadowRoot.getElementById("views").getBoundingClientRect();
+        return panel.shadowRoot.getElementById("return").getBoundingClientRect().top >= nav.bottom;
+      }), true);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+      await el("return").click();
+    }
     const sends = await page.evaluate(() => calls.filter(req => req.type === "call_service"));
     assert.deepEqual(sends.map(s => s.service_data), [
       {config_entry_id:"A",device_id:"one",recipe_id:3,connect_if_needed:false}]);

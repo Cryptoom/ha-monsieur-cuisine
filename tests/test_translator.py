@@ -240,6 +240,8 @@ def test_english_recipes_use_the_english_difficulty_and_category_identifiers():
     several = from_schema_org({**base, "recipeCategory": ["Dinner", "dinner", "Street food"]}, language="en-US")
     assert several.category_ids == [330]
     assert "Category not available in the manufacturer editor: Street food" in several.warnings
-    german = from_schema_org({**base, "recipeCategory": "Dinner"}, language="de-DE")
-    assert german.complexity_id == 99 and german.category_ids == []
-    assert not any("Difficulty" in w or "category" in w.casefold() for w in german.warnings)
+    german = from_schema_org({**base, "recipeCategory": ["Suppen und Eintöpfe", "Dinner"]}, language="de-DE")
+    assert german.complexity_id == 99 and german.category_ids == [228]
+    assert "Kategorie im Hersteller-Editor nicht vorhanden: Dinner" in german.warnings
+    assert "Die Schwierigkeit steht nicht in den Rezeptdaten. Es wird Mittel verwendet." in german.warnings
+    assert any(w.startswith("Keine Kategorie.") for w in from_schema_org(base, language="de-DE").warnings)

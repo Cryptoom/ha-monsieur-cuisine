@@ -120,24 +120,28 @@ class McRecipePanel extends HTMLElement {
   build() {
     this.shadowRoot.innerHTML = `
       <style>
-        :host{display:block;color:var(--primary-text-color);background:var(--primary-background-color);min-height:100%}
+        :host{display:block;color:var(--primary-text-color);background:var(--primary-background-color);min-height:100%;font-size:16px;line-height:1.4}
         header{display:flex;align-items:center;gap:12px;padding:8px;background:var(--app-header-background-color);color:var(--app-header-text-color)}
         main{max-width:46rem;margin:auto;padding:16px} h1{font-size:1.4rem} h2{font-size:1.15rem}
         fieldset{margin:0;padding:0;border:0;min-width:0} section{padding:16px;margin:12px 0;background:var(--card-background-color);border-radius:12px}
         label,pre,output{display:block;margin:8px 0} select,input:not([type=checkbox]),button{box-sizing:border-box;max-width:100%;min-height:44px;font:inherit;padding:6px 10px}
-        select,input:not([type=checkbox]),button{border-radius:8px;border:1px solid var(--divider-color,#8a8a8a);background:var(--card-background-color,Canvas);color:var(--primary-text-color,CanvasText)}
-        input:not([type=checkbox]){width:100%} button{cursor:pointer;margin:3px} button:disabled{cursor:default;color:var(--disabled-text-color,GrayText)}
+        select,input:not([type=checkbox]),button{border-radius:8px;border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 35%,transparent);background:var(--card-background-color,Canvas);color:var(--primary-text-color,CanvasText)}
+        button{background:color-mix(in srgb,var(--primary-text-color,CanvasText) 16%,var(--card-background-color,Canvas))}
+        input:not([type=checkbox]){width:100%} button{cursor:pointer;margin:3px} button:disabled{cursor:default;opacity:.5}
+        #controls:disabled{cursor:progress}
         button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--primary-color,Highlight);outline-offset:2px}
-        #open:enabled,#save:enabled{background:var(--primary-color,Highlight);color:var(--text-primary-color,HighlightText)}
+        #open:enabled,#save:enabled,#privateSave:enabled,#views [aria-current=page]{background:var(--primary-color,Highlight);color:var(--text-primary-color,HighlightText);border-color:transparent}
+        #photoTools:has(#privateSave:enabled)~#save:enabled{background:color-mix(in srgb,var(--primary-text-color,CanvasText) 16%,var(--card-background-color,Canvas));color:var(--primary-text-color,CanvasText)}
         #items{display:grid;gap:6px;margin:12px 0} #items button{display:flex;align-items:center;gap:12px;text-align:start}
-        #items [aria-pressed=true]{outline:2px solid var(--primary-color)} img{width:68px;height:52px;object-fit:cover}
+        #items [aria-pressed=true]{outline:2px solid var(--primary-color);background:color-mix(in srgb,var(--primary-color,Highlight) 28%,var(--card-background-color,Canvas))} img{width:68px;height:52px;object-fit:cover;border-radius:6px;flex:none}
         pre{white-space:pre-wrap;font:inherit} [hidden]{display:none!important} output{overflow-wrap:anywhere}
         main{max-width:64rem} fieldset{max-width:100%}
         #find,#import{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
         #find label,#import label{flex:1 1 14rem;margin:0}
         #find button,#import button{margin:0}
         #query,#url{display:block;margin-top:4px}
-        label:has(#switch){display:flex;align-items:center;gap:8px;min-height:44px}
+        label:has(#switch),label:has(#ai){display:flex;align-items:center;gap:8px;min-height:44px}
+        textarea{font:inherit;padding:8px 10px;border-radius:8px}
         summary{cursor:pointer;padding-block:12px;min-height:44px;box-sizing:border-box;
           line-height:1.4;overflow-wrap:anywhere}
         summary:focus-visible{outline:2px solid var(--primary-color,Highlight);outline-offset:2px}
@@ -153,8 +157,12 @@ class McRecipePanel extends HTMLElement {
         #groups li.done span{text-decoration:line-through}
         .sr{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
         #views{display:flex;flex-wrap:wrap;gap:4px}
-        #views [aria-current=page]{font-weight:bold;border-color:var(--primary-color)}
-        #items small{display:block;color:var(--secondary-text-color);margin-top:4px}
+        #views [aria-current=page]{font-weight:600}
+        #views button{margin:0;flex:1 1 auto;padding-inline:6px;white-space:nowrap}
+        #items small{display:block;color:var(--secondary-text-color);margin-top:4px;font-size:15px}
+        #message:not(:empty){position:sticky;bottom:12px;z-index:1;margin:12px 0 0;padding:12px 14px;border-radius:8px;
+          border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 35%,transparent);
+          background:color-mix(in srgb,var(--primary-text-color,CanvasText) 16%,var(--card-background-color,Canvas))}
         #content[data-view]:not([data-view="title"]){display:block}
         #content[data-view="title"]>#shoppingPane,#content[data-view="title"]>#planPane,
         #content[data-view="shopping"]>:not(#shoppingPane),#content[data-view="planner"]>:not(#planPane){display:none}
@@ -167,8 +175,8 @@ class McRecipePanel extends HTMLElement {
       </style>
       <header><ha-menu-button id="menu"></ha-menu-button><h1>Monsieur Cuisine</h1></header>
       <main><fieldset id="controls"><label>${this.t("account")} <select id="account"></select></label>
-      <nav id="views" hidden><button id="return" type="button" hidden>‹ ${this.t("back")}</button>
-      ${["title","shopping","planner"].map(key => `<button type="button" data-page="${key}">${this.t(key)}</button>`).join("")}</nav>
+      <nav id="views" hidden>${["title","shopping","planner"].map(key => `<button type="button" data-page="${key}">${this.t(key)}</button>`).join("")}</nav>
+      <div><button id="return" type="button" hidden>‹ ${this.t("back")}</button></div>
       <div id="content" data-view="title" hidden><section><h2>${this.t("title")}</h2><label>${this.t("device")} <select id="device"></select></label>
       <label><input id="switch" type="checkbox"> ${this.t("switch")}</label>
       <form id="find"><label>${this.t("query")}<input id="query" maxlength="200" type="search"></label><button>${this.t("search")}</button></form>
@@ -217,7 +225,7 @@ class McRecipePanel extends HTMLElement {
     this.el("save").onclick = () => this.run(() => this.save());
     this.el("compare").onclick = () => this.run(async () => {
       this.el("query").value = this.pending.title;
-      await this.search(1);
+      await this.search(1, false);
     });
     this.el("reviewed").onclick = () => this.run(async () => {
       this.clearPreview();
@@ -298,6 +306,7 @@ class McRecipePanel extends HTMLElement {
     this.pending = this.selected = this.attempt = null;
     this.positions = {};
     this.el("views").hidden = !this.account;
+    if (!this.account) this.el("return").hidden = true;
     this.el("days").replaceChildren();
     this.shoppingSnapshot = null;
     this.el("groups").replaceChildren();
@@ -319,8 +328,9 @@ class McRecipePanel extends HTMLElement {
     if (target) this.el("device").value = target.id;
     await this.search(1);
   }
-  async search(page) {
-    const result = await this.ws("search", {account:this.account.id, query:this.el("query").value.trim(), include_catalog:true, page});
+  async search(page, catalog = page === 1 || this.catalog) {
+    this.catalog = catalog;
+    const result = await this.ws("search", {account:this.account.id, query:this.el("query").value.trim(), include_catalog:catalog, page});
     this.page = page;
     this.selected = null;
     this.el("back").hidden = page === 1;

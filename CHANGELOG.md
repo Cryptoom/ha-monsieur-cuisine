@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.6
+
+- **Save privately with image** now saves a new recipe twice, as the manufacturer editor does. The service keeps a new recipe as a draft; the second save makes it private. On 30 November 2026 a first save alone left the recipe as a draft.
+- German recipes accept `recipeCategory` with a category name of the German manufacturer editor, for example `Suppen & Eintöpfe`. The preview states the difficulty used.
+- Recipe panel: buttons have a visible fill, the active tab and the main action use the accent colour, and a disabled button looks disabled. Text fields use 16 px so a phone does not zoom on focus. The tab row stays on one line at 360 px, with **Back** on its own line below it. Status and error messages stay visible at the bottom of the window.
+- **Find drafts with this title** lists your own recipes without catalogue results.
+
 ## 0.9.5
 
 - English recipes use the difficulty identifiers of the English catalogue. The previous identifier belonged to the German catalogue and the manufacturer answered a private save with HTTP 403, code 40009 "Invalid complexity" (30 November 2026). Imports use Medium and say so in the preview.
