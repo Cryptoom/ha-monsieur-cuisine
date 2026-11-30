@@ -391,6 +391,18 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.assertTrue(todo.available)
         self.assertEqual(todo.todo_items, [])
 
+    async def test_private_import_verifies_image_ingredients_and_steps(self):
+        image = base64.b64encode(bytes.fromhex("ffd8ffe0ffd9")).decode()
+        cover = {"details":image, "thumbnail":image, "ai_generated":True}
+        fields = {"recipe":{"name":"Peas", "recipeIngredient":["100 g peas"],
+                            "recipeInstructions":"Add peas."}, "private_cover":cover}
+        with patch.object(self.runtime["client"], "upload_cover", AsyncMock(side_effect=[20,21])):
+            result = await self.hass.services.async_call(DOMAIN, SERVICE_SEND_RECIPE, fields,
+                                                         blocking=True, return_response=True)
+        self.assertEqual(result["status"], "private-publish")
+        self.assertEqual(self.writes[0]["thumbnail"]["landscapeMediaId"], 21)
+        self.assertEqual(len(self.writes), 1)
+
     async def test_panel_frozen_preview_and_recovery_after_lost_reply(self):
         from inspect import unwrap
         from homeassistant.core import Context

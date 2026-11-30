@@ -1,9 +1,18 @@
 import "./kitchen.js";
+import {prepareCover} from "./cover.js";
 
 const words = {
   planner: ["Weekly planner", "Wochenplan"], own: ["Own recipe", "Eigenes Rezept"],
   found: ["Results", "Treffer"], planEmpty: ["No planned recipes in the next 30 days.", "Keine geplanten Rezepte in den nächsten 30 Tagen."],
   planner_unavailable: ["Weekly planner unavailable", "Wochenplan nicht verfügbar"],
+  photo: ["Cover image (at least 1560 × 945)", "Titelbild (mindestens 1560 × 945)"],
+  crop: ["Crop position", "Bildausschnitt"], ai: ["AI-generated image", "KI-generiertes Bild"],
+  privateSave: ["Save privately with image", "Privat mit Bild speichern"],
+  privateDone: ["Private recipe verified", "Privates Rezept geprüft"],
+  editRecipe: ["Recipe data (JSON)", "Rezeptdaten (JSON)"], recheck: ["Review changes", "Änderungen prüfen"],
+  invalid_cover: ["Choose a photo of at least 1560 × 945 pixels, up to 16 MB.", "Wähle ein Foto mit mindestens 1560 × 945 Pixeln und höchstens 16 MB."],
+  official: ["MC Official", "MC Original"], community: ["Community", "Community"], catalog: ["Catalogue", "Katalog"],
+  favorite: ["Favourite", "Favorit"], missing: ["Unavailable", "Nicht verfügbar"],
   shopping: ["Shopping list", "Einkaufsliste"], categories: ["By category", "Nach Kategorie"],
   recipes: ["By recipe", "Nach Rezept"], other: ["Other", "Sonstiges"],
   bought: ["Bought", "Gekauft"], needed: ["Still needed", "Noch offen"],
@@ -163,7 +172,12 @@ class McRecipePanel extends HTMLElement {
       <output id="count" aria-live="polite"></output><div id="items"></div><button id="back">${this.t("back")}</button><button id="more">${this.t("more")}</button>
       <div><button id="open">${this.t("open")}</button></div><output id="status" aria-live="polite"></output></section>
       <section><form id="import"><label>${this.t("link")}<input type="url" required id="url"></label><button>${this.t("preview")}</button></form>
-      <pre id="preview"></pre><button id="save" hidden>${this.t("save")}</button><p id="pending"></p>
+      <details id="edit"><summary>${this.t("editRecipe")}</summary><textarea id="json" aria-label="${this.t("editRecipe")}" rows="8" style="box-sizing:border-box;width:100%"></textarea><button id="recheck">${this.t("recheck")}</button></details>
+      <pre id="preview"></pre><div id="photoTools" hidden><label>${this.t("photo")}<input id="photo" type="file" accept="image/*"></label>
+      <label>${this.t("crop")}<input id="crop" type="range" min="0" max="100" value="50"></label>
+      <img id="coverPreview" alt="" hidden style="width:min(100%,280px);height:auto">
+      <label><input id="ai" type="checkbox"> ${this.t("ai")}</label>
+      <button id="privateSave" disabled>${this.t("privateSave")}</button></div><button id="save" hidden>${this.t("save")}</button><p id="pending"></p>
       <button id="compare" hidden>${this.t("compare")}</button><button id="reviewed" hidden>${this.t("reviewed")}</button></section><section id="shoppingPane"><details id="shopping"><summary>${this.t("shopping")}</summary>
       <select id="group" aria-label="${this.t("shopping")}"><option value="categories">${this.t("categories")}</option><option value="recipes">${this.t("recipes")}</option></select>
       <div id="groups"></div></details></section><section id="planPane"><h2>${this.t("planner")}</h2><div id="days" aria-live="polite"></div></section><mc-kitchen-view id="kitchen"></mc-kitchen-view></div></fieldset><output id="message" aria-live="polite"></output></main>`;
@@ -183,6 +197,18 @@ class McRecipePanel extends HTMLElement {
     this.el("back").onclick = () => this.run(() => this.search(this.page - 1));
     this.el("more").onclick = () => this.run(() => this.search(this.page + 1));
     this.el("open").onclick = () => this.run(() => this.open());
+    this.el("json").oninput = () => this.clearPreview();
+    this.el("recheck").onclick = () => this.run(() => this.preview(JSON.parse(this.el("json").value)));
+    this.el("photo").onchange = this.el("crop").onchange = () => this.run(async () => {
+      this.cover = null;
+      this.el("privateSave").disabled = true;
+      this.el("coverPreview").hidden = true;
+      this.cover = await prepareCover(this.el("photo").files[0], Number(this.el("crop").value) / 100);
+      this.el("coverPreview").src = "data:image/jpeg;base64," + this.cover.thumbnail;
+      this.el("coverPreview").hidden = false;
+      this.el("privateSave").disabled = false;
+    });
+    this.el("privateSave").onclick = () => this.run(() => this.save(true));
     this.el("url").oninput = () => this.clearPreview();
     this.el("import").onsubmit = e => { e.preventDefault(); this.run(() => this.preview()); };
     this.el("save").onclick = () => this.run(() => this.save());
@@ -238,6 +264,12 @@ class McRecipePanel extends HTMLElement {
     }
   }
   clearPreview() {
+    this.cover = null;
+    this.el("photo").value = "";
+    this.el("coverPreview").removeAttribute("src");
+    this.el("coverPreview").hidden = true;
+    this.el("privateSave").disabled = this.el("photoTools").hidden = true;
+    this.el("ai").checked = false;
     this.previewToken = null; this.el("preview").textContent = ""; this.el("save").hidden = true;
   }
   preferenceKey() {
@@ -257,7 +289,8 @@ class McRecipePanel extends HTMLElement {
     this.clearPreview();
     for (const id of ["items","status","pending"]) this.el(id).replaceChildren();
     this.el("compare").hidden = this.el("reviewed").hidden = true;
-    this.el("url").value = this.el("query").value = "";
+    this.el("json").value = this.el("url").value = this.el("query").value = "";
+    this.el("edit").hidden = !this.account?.write;
     this.el("switch").checked = false;
     this.el("content").hidden = !this.account;
     this.el("import").hidden = !this.account?.write;
@@ -271,14 +304,14 @@ class McRecipePanel extends HTMLElement {
     await this.search(1);
   }
   async search(page) {
-    const result = await this.ws("search", {account:this.account.id, query:this.el("query").value.trim(), page});
+    const result = await this.ws("search", {account:this.account.id, query:this.el("query").value.trim(), include_catalog:true, page});
     this.page = page;
     this.selected = null;
     this.el("back").hidden = page === 1;
-    this.el("more").hidden = page * 30 >= result.total;
+    this.el("more").hidden = !(result.has_more ?? (page * 30 < result.total));
     const items = this.el("items");
     items.replaceChildren();
-    this.el("count").textContent = this.t("found") + ": " + result.total;
+    this.el("count").textContent = this.t("found") + ": " + result.items.length + ((result.incomplete || []).length ? " · " + this.t("missing") + ": " + result.incomplete.map(key => this.t(key)).join(", ") : "");
     if (!result.items.length) items.textContent = this.t("empty");
     this.pending = result.pending;
     for (const recipe of result.items) {
@@ -291,6 +324,8 @@ class McRecipePanel extends HTMLElement {
       const details = document.createElement("span"), title = document.createElement("strong"), meta = document.createElement("small");
       title.textContent = recipe.title;
       const fields = [this.t(recipe.source || "own")];
+      if (recipe.catalog_source && recipe.catalog_source !== recipe.source) fields.push(this.t(recipe.catalog_source));
+      if (recipe.favorite && recipe.source !== "favorite") fields.push(this.t("favorite"));
       if (recipe.duration) fields.push(recipe.duration + " min");
       if (recipe.serving) fields.push([recipe.serving, typeof recipe.unit === "string" ? recipe.unit : ""].join(" ").trim());
       if (recipe.status === "draft") fields.push(this.t("draft"));
@@ -399,20 +434,24 @@ class McRecipePanel extends HTMLElement {
     this.el("open").disabled = !d || d.control === false || d.paired === false || !r || r.status === "draft" || !state || ["unknown","unavailable"].includes(state.state) || pending ||
       (a?.device === d.id && a.started && s.started === a.previous && a.result === "awaiting_confirmation");
   }
-  async preview() {
+  async preview(recipe) {
     this.clearPreview();
-    const result = await this.ws("preview", {account:this.account.id, url:this.el("url").value});
+    const result = await this.ws("preview", {account:this.account.id, ...(recipe ? {recipe} : {url:this.el("url").value})});
+    this.el("json").value = JSON.stringify(result.recipe, null, 2) || "";
+    this.el("photoTools").hidden = !this.account.write || !!this.pending;
     this.previewToken = result.token;
     this.el("preview").textContent = result.preview;
     this.el("save").hidden = !this.account.write || !!this.pending;
   }
-  async save() {
+  async save(privately = false) {
+    const extra = privately ? {private_cover:{...this.cover,ai_generated:this.el("ai").checked}} : {};
     const generation = this.generation;
     const token = this.previewToken;
     this.clearPreview();
     try {
-      const result = await this.ws("save", {account:this.account.id, token});
-      this.message(this.t("saved") + " · " + result.recipe_id + ". " + this.t("editor"));
+      const result = await this.ws("save", {account:this.account.id, token,...extra});
+      if (privately) this.message(this.t("privateDone") + " · #" + result.recipe_id);
+      else this.message(this.t("saved") + " · " + result.recipe_id + ". " + this.t("editor"));
     } finally { if (generation === this.generation) await this.search(1); }
   }
 }

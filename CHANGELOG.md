@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- Search the localized catalogue and account bookmarks alongside household recipes. Distinguish official and community sources and display favourites.
+- Preview and edit structured recipes, review ingredient coverage, select and crop a photo and request a new private recipe. Verify the saved recipe and both image IDs.
+- Compare account counts across languages without changing the login country.
+
 ## 0.8.1
 
 - Navigate between recipes, the grouped shopping list and the weekly planner. Back restores the previous panel view and its selection.

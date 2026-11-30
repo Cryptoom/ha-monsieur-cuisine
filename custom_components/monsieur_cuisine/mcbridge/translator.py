@@ -187,6 +187,8 @@ _HINT = re.compile(r"^(Nicht|Achtung|Tipp|Hinweis|Dabei|Sonst|So\b|Wichtig)", re
 
 def _chunks(text: str, limit: int = MAX_DESCRIPTION) -> list[str]:
     """Teilt zu lange Beschreibungen an Satzgrenzen."""
+    if not text.strip():
+        return []
     if len(text) <= limit:
         return [text]
     out, cur = [], ""
@@ -198,7 +200,8 @@ def _chunks(text: str, limit: int = MAX_DESCRIPTION) -> list[str]:
             cur = f"{cur} {s}".strip()
     if cur:
         out.append(cur)
-    return [c[:limit] for c in out]
+    from textwrap import wrap
+    return [piece for chunk in out for piece in wrap(chunk, width=limit, break_on_hyphens=False)]
 
 
 # --- Schritte --------------------------------------------------------------
@@ -252,6 +255,7 @@ def translate_step(text: str, warnings: list[str], *, language: str = "de-DE") -
                 desc = _clean(sentence)
                 steps.append(Step(title=make_title(desc), description=desc[:MAX_DESCRIPTION],
                                   setting=MachineSetting(mode="scale", weight=grams)))
+                steps.extend(Step(title=make_title(c), description=c) for c in _chunks(desc[MAX_DESCRIPTION:]))
             else:
                 pending.append(sentence)
             continue
@@ -265,6 +269,7 @@ def translate_step(text: str, warnings: list[str], *, language: str = "de-DE") -
             # Retain the source wording for English instructions, including connectors.
             description = _clean(sentence) if language.startswith("en") else desc
             steps.append(Step(title=title, description=description[:MAX_DESCRIPTION], setting=st))
+        steps.extend(Step(title=make_title(c), description=c) for c in _chunks(description[MAX_DESCRIPTION:]))
     flush()
     return steps
 

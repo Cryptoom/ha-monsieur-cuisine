@@ -12,7 +12,7 @@ for (const language of ["en", "de"]) {
     await page.route("**/*", route => {
       const url = new URL(route.request().url());
       if (url.host !== "panel.test") return route.abort();
-      if (["/recipes.js", "/kitchen.js"].includes(url.pathname)) {
+      if (["/recipes.js", "/kitchen.js", "/cover.js"].includes(url.pathname)) {
         return route.fulfill({path:path.join(__dirname, "../custom_components/monsieur_cuisine/www", url.pathname),
           contentType:"text/javascript"});
       }

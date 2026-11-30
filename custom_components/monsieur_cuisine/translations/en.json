@@ -184,6 +184,9 @@
           "name": "Existing recipe",
           "description": "ID of one of your recipes to overwrite."
         },
+        "private_cover": {
+          "name": "Private cover photo"
+        },
         "dry_run": {
           "name": "Preview only",
           "description": "Do not create anything, just return the detected steps."

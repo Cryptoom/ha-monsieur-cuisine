@@ -1,5 +1,7 @@
 """Authenticated account discovery, private recipe search and reviewed draft creation."""
 import asyncio
+from datetime import timedelta
+from homeassistant.util import dt as dt_util
 from time import monotonic
 from uuid import uuid4
 
@@ -13,7 +15,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import CONF_COMPANION_APP_ID, CONF_REGION, CONF_SMART_PAIRINGS, DOMAIN, LIVE_MODEL, SERVICE_SEND_RECIPE
 
-from .mcbridge.account import search_key, shopping_groups
+from .mcbridge.account import search_key, shopping_groups, planner_windows
 from .mcbridge.client import McApiError
 
 COMMAND = f"{DOMAIN}/recipes"
@@ -95,9 +97,11 @@ def _journal(hass, entry_id):
 
 @websocket_api.websocket_command({
     vol.Required("type"): COMMAND,
-    vol.Required("action"): vol.In(("accounts", "shopping", "planner", "search", "preview", "save", "recover")),
+    vol.Required("action"): vol.In(("accounts", "language_check", "shopping", "planner", "search", "preview", "save", "recover")),
     vol.Optional("account"): str, vol.Optional("query", default=""): vol.All(str, vol.Length(max=200)),
+    vol.Optional("include_catalog", default=False): bool,
     vol.Optional("page", default=1): vol.All(int, vol.Range(min=1)),
+    vol.Optional("private_cover"): dict, vol.Optional("recipe"): dict,
     vol.Optional("url"): str, vol.Optional("token"): str,
 })
 @websocket_api.async_response
@@ -143,7 +147,23 @@ async def panel_command(hass, connection, msg):
             can_read_plan = entity and user.permissions.check_entity(entity, POLICY_READ)
         if can_read_plan:
             planner = (runtime["account"].data or {}).get("planner")
-    if action == "planner":
+    if action == "language_check":
+        if not user.is_admin:
+            raise Unauthorized
+        result = {}
+        day = dt_util.now().date()
+        windows = list(planner_windows(day, day + timedelta(days=30), dt_util.DEFAULT_TIME_ZONE))
+        for language in ("en-US", "de-DE", "ro-RO"):
+            reader = runtime["client"].localized(language)
+            own = await reader.list_own_recipes(size=1)
+            lists = await reader.get_shopping_list()
+            planned = set()
+            for start, end in windows:
+                batch = await reader.get_weekly_planner(start, end)
+                planned.update(row["id"] for row in batch["weeklyPlanner"] if row.get("id") is not None)
+            result[language] = {"own_recipes": own["total"], "planner_entries": len(planned),
+                                "shopping_recipes": len(lists.get("shoppingListRecipes") or [])}
+    elif action == "planner":
         if not can_read_plan:
             raise Unauthorized
         if planner is None:
@@ -193,6 +213,38 @@ async def panel_command(hass, connection, msg):
                 search_key(item["title"]), str(item["id"])))
             total = len(ordered)
             items = ordered[(page - 1) * 30:page * 30]
+        has_more = page * 30 < total
+        incomplete = []
+        if needle and msg.get("include_catalog"):
+            client = runtime["client"]
+            try:
+                favorites = {str(r["id"]): r for r in await client.favorite_recipes() if r.get("id")}
+            except (ValueError, McApiError, aiohttp.ClientError, TimeoutError):
+                favorites = {}
+                incomplete.append("favorite")
+            for rid, r in favorites.items():
+                fav = _summary(r, "favorite")
+                if all(word in search_key(fav["title"] or "") for word in needle.split()):
+                    matched.setdefault(rid, fav)
+            # Household matches stay together on the first page. Suppress their IDs
+            # on every catalogue page, preserving the manufacturer's pagination.
+            items = list(matched.values()) if page == 1 else []
+            try:
+                catalog = await client.search_catalog(msg["query"], page)
+                for r in catalog["recipes"]:
+                    rid = str(r["id"])
+                    kind = {"member": "community", "official": "official"}.get(r.get("source"), "catalog")
+                    if rid in matched:
+                        matched[rid]["catalog_source"] = kind
+                    else:
+                        items.append(_summary(r, kind))
+                has_more = page < catalog["totalPage"]
+            except (McApiError, aiohttp.ClientError, TimeoutError):
+                incomplete.append("catalog")
+                has_more = False
+            for item in items:
+                item["favorite"] = str(item["id"]) in favorites
+            total = len(items)
         pending = await journal.async_load()
         review = None
         if pending:
@@ -200,13 +252,15 @@ async def panel_command(hass, connection, msg):
             if msg["query"].strip() == pending["title"].strip() and account_allowed(hass, user, account, POLICY_CONTROL):
                 review["token"] = pending["token"]
         result = {"items": items, "total": total,
-                  "pending": review}
+                  "pending": review, "has_more": has_more, "incomplete": incomplete}
     elif action == "preview":
-        preview = await send({"url": msg["url"], "dry_run": True})
+        source = {"recipe": msg["recipe"]} if "recipe" in msg else {"url": msg["url"]}
+        preview = await send({**source, "dry_run": True})
+        reviewed = source.get("recipe") or preview["recipe"]
         token = uuid4().hex
         runtime.setdefault("panel_previews", {})[user.id] = (
-            token, monotonic(), preview["title"], preview["recipe"])
-        result = {"preview": preview["preview"], "token": token}
+            token, monotonic(), preview["title"], reviewed)
+        result = {"preview": preview["preview"], "token": token, "recipe": reviewed}
     else:
         if not account_allowed(hass, user, account, POLICY_CONTROL):
             raise Unauthorized
@@ -231,7 +285,8 @@ async def panel_command(hass, connection, msg):
                 if hass.data.get(DOMAIN, {}).get(account) is not runtime:
                     await journal.async_remove()
                     raise HomeAssistantError("preview_expired")
-                result = await send({"recipe": preview[3], "dry_run": False})
+                cover = {"private_cover": msg["private_cover"]} if "private_cover" in msg else {}
+                result = await send({"recipe": preview[3], "dry_run": False, **cover})
                 if not result.get("recipe_id"):
                     raise HomeAssistantError("draft_unknown")
                 await journal.async_remove()

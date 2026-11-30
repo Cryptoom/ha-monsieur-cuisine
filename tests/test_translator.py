@@ -167,3 +167,12 @@ def test_cy_de_mass_volume_and_spoons():
         for sentence in ambiguous:
             step, = translate_step(sentence, [], language=language)
             assert step.setting is None and step.description == sentence
+
+
+def test_review_flags_missing_halloumi_and_keeps_long_instruction():
+    from mcbridge.sources import from_schema_org
+    instruction = "Add peas and " + "stir gently " * 40 + "then serve."
+    recipe = from_schema_org({"name":"Halloumi with peas","recipeIngredient":["1 cup peas"],
+                              "recipeInstructions":instruction}, language="en-US")
+    assert any("halloumi" in w.lower() for w in recipe.warnings)
+    assert "then serve." in recipe.steps[-1].description

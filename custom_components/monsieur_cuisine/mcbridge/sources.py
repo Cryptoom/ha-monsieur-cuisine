@@ -67,7 +67,27 @@ def from_schema_org(data: dict[str, Any], *, language: str = "de-DE") -> Recipe:
         name="Ingredients" if english else "Zutaten",
         ingredients=[parse_ingredient_line(str(x), language=language) for x in data.get("recipeIngredient") or []],
     ))
-    for text in _instruction_texts(data.get("recipeInstructions")):
+    instructions = list(_instruction_texts(data.get("recipeInstructions")))
+    names = [item.name for item in r.groups[0].ingredients if item.name.strip()]
+    if not names or not instructions:
+        r.warnings.append("Ingredients or instructions are missing." if english else "Zutaten oder Anleitungen fehlen.")
+    if not data.get("recipeYield"):
+        r.warnings.append("Serving count missing. Check the suggested yield." if english else "Portionszahl fehlt. Bitte den Vorschlag prüfen.")
+    # Compare words as a review aid. Synonyms and collective instructions require human judgement.
+    ignored = {"with","from","the","and","for","mit","und","aus","der","die","das","von","zum","zur"}
+    def words(value):
+        return {w for w in re.findall(r"[^\W\d_]+", value.casefold()) if len(w) >= 3 and w not in ignored}
+    ingredient_words = words(" ".join(names))
+    step_words = words(" ".join(instructions))
+    title_only = [w for w in sorted(words(r.title) - ingredient_words - step_words)]
+    if title_only:
+        r.warnings.append(("Check title words absent from ingredients and instructions: " if english else
+                           "Titelwörter ohne Entsprechung in Zutaten oder Anleitung prüfen: ") + ", ".join(title_only))
+    for name in names:
+        if words(name) and not words(name) & step_words:
+            r.warnings.append(("Check where this ingredient is used: " if english else
+                               "Verwendung dieser Zutat prüfen: ") + name)
+    for text in instructions:
         r.steps.extend(translate_step(text, r.warnings, language=language))
     _nutrition(r, data.get("nutrition") or {})
     return r

@@ -210,6 +210,31 @@ class McClient:
                   "sortBy[0][direction]": "DESC", "q": query}
         return await self._request("GET", "api/v3/auth/user/recipes", params=params)
 
+    def localized(self, language):
+        """A separate reader using the same account without changing its active locale."""
+        return McClient(self._session, self._auth, language=language)
+
+    async def search_catalog(self, query, page):
+        return await self._request("GET", f"api/v1/recipes/search/page/{page}/size/30", params={"q": query})
+
+    async def favorite_recipes(self):
+        cached = getattr(self, "_favorites", None)
+        if cached and time.monotonic() - cached[0] < 120:
+            return cached[1]
+        rows = []
+        page = 1
+        while True:
+            data = await self._request("GET", f"api/v2/bookmarks/details/page/{page}/size/50")
+            batch = data.get("recipes", data.get("bookmarks"))
+            if not isinstance(batch, list):
+                raise ValueError("Unknown bookmarks format")
+            rows.extend(r.get("recipe", r) for r in batch)
+            if not batch or page >= data.get("totalPage", (data.get("total", len(rows)) + 49) // 50):
+                break
+            page += 1
+        self._favorites = (time.monotonic(), rows)
+        return rows
+
     async def get_recipe(self, recipe_id: int) -> dict[str, Any]:
         """Ein Rezept aus dem Katalog samt Schritten.
 
@@ -235,6 +260,19 @@ class McClient:
         if recipe.get("status") != STATUS_PRIVATE:
             raise ValueError("The personal recipe must be saved privately to open on the Smart")
         return recipe
+
+    async def upload_cover(self, image: bytes, role: str) -> int:
+        ticket = await self._request("POST", "api/v1/media/image/upload-url",
+                                     json={"fileName": f"{uuid.uuid4().hex}_{role}.jpg", "mimeType": "image/jpeg"})
+        url = ticket["url"]
+        if not isinstance(url, str) or not url.startswith("https://") or not ticket.get("mediaId"):
+            raise ValueError("Invalid image upload ticket")
+        headers = {**(ticket.get("extraHeaders") or {}), "Content-Type": "image/jpeg"}
+        async with self._session.put(url, data=image, headers=headers, allow_redirects=False,
+                                     timeout=aiohttp.ClientTimeout(total=25)) as response:
+            if not 200 <= response.status < 300:
+                raise ValueError("Cover upload failed")
+        return ticket["mediaId"]
 
     async def create_recipe(self, payload: dict[str, Any]) -> dict[str, Any]:
         return (await self._request("POST", "api/v3/auth/user/recipes/", json=payload))["recipe"]

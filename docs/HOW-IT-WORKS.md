@@ -139,3 +139,9 @@ Assistant shows the response in **Recipe request**. On the Cyprus Smart the priv
 | Voice control | The C1 manual describes asking for the remaining time and opening a cooking program through a linked Google Home account. Current regional availability is unverified. | The same manual describes these functions. Current regional availability is unverified. |
 
 Start cooking from the appliance after opening a recipe. Opening the recipe, starting a cooking program and changing recipe steps are separate operations. The display and voice functions above refer to the appliance and its manufacturer integrations. [MC Smart C1 manual, display settings](https://manuals.sit-connect.com/public/articlemanual/ac8d0352-2f6c-49dc-80fa-4c7c69527033.pdf#page=23) · [Voice control, chapter 15](https://manuals.sit-connect.com/public/articlemanual/ac8d0352-2f6c-49dc-80fa-4c7c69527033.pdf#page=109)
+
+### Account language and upstream issue 4
+
+The Android companion APK 1.4.3 contains separate catalogue search, bookmark detail, account recipe and planner routes. APK strings identify candidate endpoints. A read of the public catalogue for the same query `langos` returned 21 results for en-US, 31 for de-DE and 12 for ro-RO on 30 November 2026. The Romanian result was “Langoși clasici”. Catalogue results alone cannot establish how an individual Romanian account stores its shopping list or plans.
+
+For a read-only comparison in an installed account, an administrator can call the integration WebSocket command `monsieur_cuisine/recipes` with `action: language_check` and the config entry ID in `account`. This requests counts for the same account and local 30-day date range using three different Accept-Language headers. Login and configured region stay the same. A successful Romanian catalogue query does not certify Romanian sign-in. See [upstream report 4](https://github.com/MrVain74/ha-monsieur-cuisine/issues/4).

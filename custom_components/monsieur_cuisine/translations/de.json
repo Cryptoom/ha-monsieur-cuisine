@@ -184,6 +184,9 @@
           "name": "Bestehendes Rezept",
           "description": "ID eines eigenen Rezepts, das überschrieben werden soll."
         },
+        "private_cover": {
+          "name": "Privates Titelbild"
+        },
         "dry_run": {
           "name": "Nur Vorschau",
           "description": "Nichts anlegen, nur die erkannten Schritte zurückgeben."

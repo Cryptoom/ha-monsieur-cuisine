@@ -47,6 +47,7 @@ from .migration import CURRENT_VERSION, migrate_data
 from .coordinator import McAccountCoordinator, McCoordinator, McLiveCoordinator
 from .http import ensure_views
 from .mcbridge import STATUS_DRAFT, STATUS_PRIVATE, build_payload, from_schema_org
+from .mcbridge.cover import jpeg_bytes, saved_as_reviewed
 from .mcbridge.sources import find_schema_recipe
 from .mcbridge.client import JwtAuth, McApiError, McClient
 
@@ -70,6 +71,8 @@ SEND_SCHEMA = vol.Schema(
     {
         vol.Exclusive(ATTR_URL, "quelle"): cv.url,
         vol.Exclusive(ATTR_RECIPE, "quelle"): dict,
+        vol.Optional("private_cover"): {vol.Required("details"): str, vol.Required("thumbnail"): str,
+                                        vol.Required("ai_generated"): bool},
         vol.Optional(ATTR_RECIPE_ID): vol.Coerce(int),
         vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
         vol.Optional(ATTR_DRY_RUN, default=False): cv.boolean,
@@ -316,7 +319,22 @@ def _register_services(hass: HomeAssistant) -> None:
             return response
 
         try:
-            if rid := call.data.get(ATTR_RECIPE_ID):
+            if cover := call.data.get("private_cover"):
+                if call.data.get(ATTR_RECIPE_ID) or not recipe.steps or not any(g.ingredients for g in recipe.groups):
+                    raise HomeAssistantError("Private import requires a new recipe with ingredients and steps")
+                payload = build_payload(recipe, status=STATUS_PRIVATE)
+                images = {key: jpeg_bytes(cover[key]) for key in ("details", "thumbnail")}
+                for role, field in (("details", "detailsImage"), ("thumbnail", "thumbnail")):
+                    media_id = await client.upload_cover(images[role], role)
+                    payload[field] = {"landscapeMediaId": media_id, "portraitMediaId": None,
+                                      "portraitIsAiGenerated": cover["ai_generated"],
+                                      "landscapeIsAiGenerated": cover["ai_generated"]}
+                result = await client.create_recipe(payload)
+                stored = await client.get_own_recipe(result["id"])
+                if not saved_as_reviewed(stored, payload):
+                    raise HomeAssistantError("Private recipe verification incomplete. Check My Recipes.")
+                result = stored
+            elif rid := call.data.get(ATTR_RECIPE_ID):
                 existing = await client.get_own_recipe(rid)
                 result = await client.update_recipe(rid, build_payload(recipe, existing=existing))
             else:
