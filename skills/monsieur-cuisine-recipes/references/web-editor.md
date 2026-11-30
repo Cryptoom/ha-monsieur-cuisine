@@ -34,7 +34,31 @@ Entry: **Create recipe** opens **Select device** with MC smart (preselected), MC
 
 Categories with identifiers, English then German: Food Processor 553 / 554 · Vegan 572 / 579 · Vegetarian 581 / Vegetarisch 588 · Sauces & dips 218 / Saucen & Dips 220 · Soups & stews 226 / Suppen & Eintöpfe 228 · Salads 234 / Salate 236 · Side dishes 242 / Beilagen 244 · Snacks 250 / 252 · Main courses 258 / Hauptgerichte 260 · Baby food 266 / Babynahrung 268 · Drinks 274 / Getränke 276 · One-Pot / All-in-One 282 / 284 · Desserts 306 / 308 · Baking 314 / Backen 316 · Breakfast 322 / Frühstück 324 · Dinner 330 / Abendessen 332 · Starters 338 / Vorspeisen 340 · Jams & jellies 346 / Marmelade & Gelee 348 · German cuisine 457 / Küche Deutsch 471 · French cuisine 458 / Küche Französisch 472 · Spanish cuisine 492 / Küche Spanisch 499 · Italian cuisine 460 / Küche Italienisch 473 · Polish cuisine 461 / Küche Polnisch 498.
 
-Modes, English then German: Solid dough / Fester Teig · Soft dough / Weicher Teig · Liquid dough / Flüssiger Teig · Steam / Dampfgaren · Roast / Anbraten · Scale / Waage · Adapted cooking / Manuelles Kochen · Sous-vide · Slow-cook / Slow Cook · Cook eggs / Eier kochen · Pre-rinse / Vorspülen · Ferment / Fermentieren · Turbo · Cook rice / Reis kochen · Food Processor · Purée / Pürieren · Smoothie. A chosen mode has to be removed with the bin icon before another one can be selected. **Solid dough** asks for a preset time (minutes 0 to 99, seconds 0 to 59) and recommends at least 2 minutes. The fields of **Adapted cooking** and **Roast** are described under Machine steps. The fields of the other modes have not been read yet.
+Modes, English then German: Solid dough / Fester Teig · Soft dough / Weicher Teig · Liquid dough / Flüssiger Teig · Steam / Dampfgaren · Roast / Anbraten · Scale / Waage · Adapted cooking / Manuelles Kochen · Sous-vide · Slow-cook / Slow Cook · Cook eggs / Eier kochen · Pre-rinse / Vorspülen · Ferment / Fermentieren · Turbo · Cook rice / Reis kochen · Food Processor · Purée / Pürieren · Smoothie. A chosen mode has to be removed with the bin icon before another one can be selected. **Solid dough** asks for a preset time (minutes 0 to 99, seconds 0 to 59) and recommends at least 2 minutes. The fields of **Adapted cooking** and **Roast** are described under Machine steps.
+
+Limits per mode, read from the editor's own definitions (30 November 2026):
+
+| Mode | Stored values and limits |
+| --- | --- |
+| Solid dough, Soft dough | Time 45 to 240 seconds |
+| Liquid dough | Time 45 to 360 seconds |
+| Steam | Time up to 3600 seconds |
+| Roast | Temperature 0, 37, then 40 to 130 °C in steps of 5. Time up to 840 seconds. No speed, no direction |
+| Scale | Weight 5 to 5000 g, with instructions |
+| Adapted cooking | Temperature as for Roast, time 1 to 5940 seconds, speed 1 to 10 with a lower limit at high temperature, turning left or right |
+| Sous-vide | 40 to 85 °C, 15 to 720 minutes |
+| Slow-cook | 37 to 95 °C, 15 to 480 minutes |
+| Cook eggs | Size small, medium or large and texture soft, waxy soft or hard. Minutes: small 8, 9, 15 · medium 10, 12, 18 · large 11, 13, 18 |
+| Pre-rinse | Short 1.5 minutes or long 5 minutes |
+| Ferment | 37 to 65 °C, 30 to 720 minutes |
+| Turbo | 1 to 20 seconds, with instructions |
+| Cook rice | 1200 to 2400 seconds |
+| Food Processor | 1 to 300 seconds |
+| Purée, Smoothie | 30 to 120 seconds |
+
+Ingredient units: English g, big pinch, big pinches, pinch, pinches, punnet, punnets, tbsp, tsp. German g, Beet, Beete, El, Msp., Prise, Prisen, Stück, Tl. Serving units in German: Portion, Portionen, Glas, Gläser, Stück, Stücke, Flasche, Flaschen. Preparation takes 1 to 5940 minutes, the total time 1 to 18000 minutes.
+
+A saved recipe stores a text step with an empty mode, **Adapted cooking** as `customized` with time in seconds, speed, `clockwise` and temperature, and **Roast** as `roasting` with time in seconds and temperature.
 
 ## Enter or resume
 

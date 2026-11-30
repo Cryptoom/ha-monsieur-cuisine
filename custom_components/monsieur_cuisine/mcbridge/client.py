@@ -236,12 +236,14 @@ class McClient:
         rows = []
         page = 1
         while True:
-            data = await self._request("GET", f"api/v2/bookmarks/recipe/details/page/{page}/size/50")
+            # The request of the manufacturer's favourites page: 12 per page, newest first.
+            data = await self._request("GET", f"api/v2/bookmarks/recipe/details/page/{page}/size/12",
+                                       params={"sortBy[0][field]": "date", "sortBy[0][direction]": "DESC"})
             batch = data.get("bookmarks") if isinstance(data, dict) else None
             if not isinstance(batch, list):
                 raise ValueError("Unknown bookmarks format")
             rows.extend(r.get("recipe", r) for r in batch)
-            if not batch or page >= data.get("totalPage", (data.get("total", len(rows)) + 49) // 50):
+            if not batch or page >= data.get("totalPage", (data.get("total", len(rows)) + 11) // 12):
                 break
             page += 1
         self._favorites = (time.monotonic(), rows)

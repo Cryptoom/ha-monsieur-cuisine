@@ -121,7 +121,7 @@ def test_cyprus_recipe_from_html_to_preview_and_payload():
     group = serving["ingredientGroups"][0]
     assert group["name"] == "Ingredients"
     assert [(i["amount"], i["unit"], i["name"]) for i in group["ingredients"]] == [
-        ("1.5", "", "stock (cups)"), ("0.5", "", "olive oil (tbsp)"),
+        ("1.5", "", "stock (cups)"), ("0.5", "tbsp", "olive oil"),
         ("2", "", "large lemons"), ("500", "g", "carrots")]
     steps = serving["steps"]
     assert steps[0]["mode"]["deviceSettings"][0]["weight"] == 250
@@ -148,7 +148,7 @@ def test_english_instruction_boundaries():
 def test_cy_de_mass_volume_and_spoons():
     for language, line, expected in (
         ("en-US", "½ kg flour", ("500", "g", "flour")),
-        ("en-US", "1/8 tbsp oil", ("0.125", "", "oil (tbsp)")),
+        ("en-US", "1/8 tbsp oil", ("0.125", "tbsp", "oil")),
         ("en-US", "1 cup milk", ("1", "", "milk (cup)")),
         ("de-DE", "1,5 l Milch", ("1.5", "", "Milch (l)")),
         ("de-DE", "2 EL Öl", ("2", "El", "Öl")),
@@ -245,3 +245,35 @@ def test_english_recipes_use_the_english_difficulty_and_category_identifiers():
     assert "Kategorie im Hersteller-Editor nicht vorhanden: Dinner" in german.warnings
     assert "Die Schwierigkeit steht nicht in den Rezeptdaten. Es wird Mittel verwendet." in german.warnings
     assert any(w.startswith("Keine Kategorie.") for w in from_schema_org(base, language="de-DE").warnings)
+
+
+def test_browning_with_one_time_and_temperature_becomes_a_roast_step():
+    from mcbridge import from_schema_org
+    recipe = from_schema_org({"name": "Soup", "recipeYield": "2", "prepTime": "PT5M", "totalTime": "PT20M",
+        "recipeIngredient": ["50 g bacon", "½ tsp salt", "2 teaspoons oil", "1 pinch pepper", "500 ml stock"],
+        "recipeInstructions": [
+            {"@type": "HowToStep", "name": "Brown the bacon", "text": "Add the bacon and take out the measuring cup. "
+             "Select the browning programme on the Smart and set it to 4 minutes at 130 °C."},
+            "With the measuring cup out, use the roast button for another 3 minutes at 120 °C.",
+            "If still pale, use the browning programme for another 2 minutes at 130 °C.",
+            "Use the browning programme for 2 to 3 minutes at 130 °C.",
+            "Sauté with the roast button/3 minutes.",
+            "Use the browning programme for 20 minutes at 130 °C.",
+            "Use the browning programme for 3 minutes at 128 °C."]}, language="en-US")
+    settings = [(s.title, s.setting and (s.setting.mode, s.setting.time_s, s.setting.temperature)) for s in recipe.steps]
+    assert settings[:3] == [("Add the bacon and take out the measuring cup", None),
+                            ("Brown the bacon", ("roasting", 240, 130)),
+                            ("With the measuring cup out", ("roasting", 180, 120))]
+    assert all(setting is None for _, setting in settings[3:]) and len(settings) == 8
+    assert sum("Browning stays a text step" in w for w in recipe.warnings) == 5
+    assert recipe.steps[1].setting.describe("en-US") == "Roast / 4 min / 130 °C"
+    steps = build_payload(recipe)["servingSizes"][0]["steps"]
+    assert steps[1]["mode"] == {"type": "roasting", "modeSetting": None,
+                                "deviceSettings": [{"order": 0, "temperature": 130, "time": 240}]}
+    units = [(i["amount"], i["unit"], i["name"])
+             for i in build_payload(recipe)["servingSizes"][0]["ingredientGroups"][0]["ingredients"]]
+    assert units == [("50", "g", "bacon"), ("0.5", "tsp", "salt"), ("2", "tsp", "oil"),
+                     ("1", "pinch", "pepper"), ("500", "", "stock (ml)")]
+    german = from_schema_org({"name": "Suppe", "recipeYield": "2", "recipeIngredient": ["50 g Speck"],
+        "recipeInstructions": ["Mit der Anbraten-Taste 3 Minuten bei 130 °C anbraten."]}, language="de-DE")
+    assert german.steps[0].setting.describe("de-DE") == "Anbraten / 3 Min. / 130 °C"

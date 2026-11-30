@@ -41,6 +41,34 @@ _SCALE = re.compile(rf"(?<![\w.,/+\-]){_MASS}[^.!?]*?\b(?:einwiegen|abwiegen|ein
 _EN_SCALE = re.compile(rf"\bweigh(?:\s+out)?\s+{_MASS}", re.I)
 
 
+# Roast (German: Anbraten) as the manufacturer editor offers it: 0 to 840 seconds and
+# the temperature steps 0, 37, 40 ... 130 °C. Speed and direction belong to the programme.
+_ROAST = re.compile(r"\b(?:roast(?:ing)?\s+(?:button|programme|program|mode|function)"
+                    r"|browning\s+(?:programme|program|mode|function)"
+                    r"|anbrat(?:en)?[- ]?(?:taste|programm|funktion|modus))\b", re.IGNORECASE)
+_ROAST_TEMPERATURES = {0, 37, *range(40, 131, 5)}
+
+
+def _roast_setting(sentence: str, warnings: list[str], language: str) -> MachineSetting | None:
+    """A browning instruction with exactly one stated time and temperature, else None."""
+    if not _ROAST.search(sentence):
+        return None
+    english = language.startswith("en")
+    times = re.findall(_DURATION, sentence, re.IGNORECASE)
+    temperatures = re.findall(r"(\d+)\s*°\s*C\b", sentence)
+    uncertain = re.search(r"\b(?:if|unless|until|falls|wenn|bis)\b|\d\s*(?:to|bis|-|\u2013)\s*\d|°\s*F\b", sentence, re.IGNORECASE)
+    if uncertain or len(times) != 1 or len(temperatures) != 1:
+        warnings.append(("Browning stays a text step. State one time and one temperature: " if english else
+                         "Anbraten bleibt ein Textschritt. Bitte genau eine Zeit und eine Temperatur angeben: ") + sentence)
+        return None
+    seconds, temperature = _seconds(times[0]), int(temperatures[0])
+    if not 0 < seconds <= 840 or temperature not in _ROAST_TEMPERATURES:
+        warnings.append(("Browning stays a text step. The Roast programme allows up to 14 minutes and 130 °C: " if english else
+                         "Anbraten bleibt ein Textschritt. Das Programm erlaubt bis 14 Minuten und 130 °C: ") + sentence)
+        return None
+    return MachineSetting(mode="roasting", time_s=seconds, temperature=temperature)
+
+
 def _scale_grams(sentence: str) -> int | None:
     text = sentence.translate(_FRACTIONS)
     match = _EN_SCALE.search(text) or _SCALE.search(text)
@@ -222,6 +250,13 @@ def translate_step(text: str, warnings: list[str], *, language: str = "de-DE") -
         pending.clear()
 
     for sentence in _sentences(text):
+        roast = _roast_setting(sentence, warnings, language)
+        if roast:
+            flush()
+            desc = _clean(sentence)
+            steps.append(Step(title=make_title(desc), description=desc[:MAX_DESCRIPTION], setting=roast))
+            steps.extend(Step(title=make_title(c), description=c) for c in _chunks(desc[MAX_DESCRIPTION:]))
+            continue
         # An incomplete English setting can lose a temperature, time or direction.
         # Keep the original instruction if we cannot represent it faithfully.
         if re.search(r"\b(?:speed|weigh)\b", sentence, re.I) and re.search(
@@ -289,12 +324,16 @@ _UNIT_MAP = {
 _AMOUNT = r"(?:\d+\s+)?\d+/\d+|\d+(?:[.,]\d+)?(?:\s*-\s*\d+(?:[.,]\d+)?)?"
 _LINE = re.compile(rf"^\s*(?P<amount>{_AMOUNT})?\s*(?P<unit>[A-Za-zÄÖÜäöüß.]+)?\s+(?P<name>.+?)\s*$")
 _FRACTIONS = str.maketrans({"½": " 1/2", "¼": " 1/4", "¾": " 3/4", "⅓": " 1/3", "⅔": " 2/3", "⅛": " 1/8"})
-_EN_UNITS = {"g": "g", "gram": "g", "grams": "g"}
+# Units of the English manufacturer editor (read on 30 November 2026). The saved
+# recipe 10459141 stores "tbsp" and "tsp" in the unit field.
+_EN_UNITS = {"g": "g", "gram": "g", "grams": "g", "tbsp": "tbsp", "tablespoon": "tbsp", "tablespoons": "tbsp",
+             "tsp": "tsp", "teaspoon": "tsp", "teaspoons": "tsp", "pinch": "pinch", "pinches": "pinches",
+             "punnet": "punnet", "punnets": "punnets"}
 _FREE_UNITS = {
     "kg", "ml", "l", "liter", "päckchen", "pck", "dose", "dosen", "bund", "becher",
     "glas", "zehe", "zehen", "scheibe", "scheiben", "messlöffel", "tasse", "tassen",
     "tbsp", "tsp", "tablespoon", "tablespoons", "teaspoon", "teaspoons", "cup", "cups",
-    "pinch", "pinches", "oz", "ounce", "ounces", "lb", "lbs", "pound", "pounds",
+    "pinch", "pinches", "punnet", "punnets", "oz", "ounce", "ounces", "lb", "lbs", "pound", "pounds",
     "litre", "litres", "liters", "clove", "cloves", "can", "cans", "bunch", "bunches",
 }
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.7
+
+- A browning instruction with one time and one temperature becomes a **Roast** step, for example “use the browning programme for 3 minutes at 130 °C”. The step uses the form the manufacturer editor stores (up to 14 minutes, up to 130 °C). A conditional or incomplete instruction stays text and the preview says why.
+- English recipes keep tablespoons, teaspoons, pinches and punnets as units, as the manufacturer editor does.
+- Favourites are requested the way the manufacturer's favourites page requests them. If they are still unavailable, the Home Assistant log records the reason.
+- Recipe panel: the keyboard focus ring, the accent border and the result details keep their contrast in the default light and dark themes.
+- First private save through Home Assistant confirmed on 30 November 2026: one request created recipe 10459674 as private with matching ingredients and steps.
+
 ## 0.9.6
 
 - **Save privately with image** now saves a new recipe twice, as the manufacturer editor does. The service keeps a new recipe as a draft; the second save makes it private. On 30 November 2026 a first save alone left the recipe as a draft.

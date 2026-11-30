@@ -50,6 +50,7 @@ class MachineSetting:
     mode:
       "customized" – Manuelles Kochen (time, speed, temperature, clockwise)
       "scale"      – Waage (weight)
+      "roasting"   – Anbraten / Roast (time, temperature); the Smart sets speed and direction
     """
 
     mode: str = "customized"
@@ -63,13 +64,15 @@ class MachineSetting:
         english = language.startswith("en")
         if self.mode == "scale":
             return f"Weigh {self.weight} g" if english else f"Waage {self.weight} g"
-        parts = []
+        parts = ["Roast" if english else "Anbraten"] if self.mode == "roasting" else []
         if self.time_s:
             m, s = divmod(self.time_s, 60)
             minutes, seconds = ("min", "sec") if english else ("Min.", "Sek.")
             parts.append(" ".join(f"{value} {unit}" for value, unit in ((m, minutes), (s, seconds)) if value))
         if self.temperature:
             parts.append(f"{self.temperature} °C")
+        if self.mode == "roasting":
+            return " / ".join(parts)
         parts.append(f"speed {self.speed}" if english else f"Stufe {self.speed}")
         if not self.clockwise:
             parts.append("reverse" if english else "Linkslauf")

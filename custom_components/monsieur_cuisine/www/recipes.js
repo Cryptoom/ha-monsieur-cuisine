@@ -129,8 +129,8 @@ class McRecipePanel extends HTMLElement {
         button{background:color-mix(in srgb,var(--primary-text-color,CanvasText) 20%,var(--card-background-color,Canvas))}
         input:not([type=checkbox]){width:100%} button{cursor:pointer;margin:3px} button:disabled{cursor:default;opacity:.5}
         #controls:disabled{cursor:progress}
-        button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--primary-color,Highlight);outline-offset:2px}
-        #open:enabled,#save:enabled,#privateSave:enabled,#views [aria-current=page]{border:2px solid var(--primary-color,Highlight);
+        button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--primary-text-color,CanvasText);outline-offset:2px}
+        #open:enabled,#save:enabled,#privateSave:enabled,#views [aria-current=page]{border:2px solid color-mix(in srgb,var(--primary-color,Highlight) 60%,var(--primary-text-color,CanvasText));
           background:color-mix(in srgb,var(--primary-color,Highlight) 40%,var(--card-background-color,Canvas))}
         #photoTools:has(#privateSave:enabled)~#save:enabled{border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 55%,transparent);
           background:color-mix(in srgb,var(--primary-text-color,CanvasText) 20%,var(--card-background-color,Canvas))}
@@ -146,7 +146,7 @@ class McRecipePanel extends HTMLElement {
         textarea{font:inherit;padding:8px 10px;border-radius:8px}
         summary{cursor:pointer;padding-block:12px;min-height:44px;box-sizing:border-box;
           line-height:1.4;overflow-wrap:anywhere}
-        summary:focus-visible{outline:2px solid var(--primary-color,Highlight);outline-offset:2px}
+        summary:focus-visible,textarea:focus-visible{outline:2px solid var(--primary-text-color,CanvasText);outline-offset:2px}
         #shopping>summary{font-size:1.15rem;font-weight:600}
         #group{margin:4px 0 12px}
         #groups details{border-top:1px solid var(--divider-color,#888)}
@@ -161,7 +161,7 @@ class McRecipePanel extends HTMLElement {
         #views{display:flex;flex-wrap:wrap;gap:4px}
         #views [aria-current=page]{font-weight:600}
         #views button{margin:0;flex:1 1 auto;padding-inline:6px;white-space:nowrap}
-        #items small{display:block;color:var(--secondary-text-color);margin-top:4px;font-size:15px}
+        #items small{display:block;color:color-mix(in srgb,var(--primary-text-color,CanvasText) 80%,transparent);margin-top:4px;font-size:15px}
         #message:not(:empty){position:sticky;bottom:12px;z-index:1;margin:12px 0 0;padding:12px 14px;border-radius:8px;
           border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 55%,transparent);
           background:color-mix(in srgb,var(--primary-text-color,CanvasText) 20%,var(--card-background-color,Canvas))}
