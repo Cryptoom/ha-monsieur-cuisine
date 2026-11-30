@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.15
+
+- Recipe pictures keep the manufacturer's 1560 × 945 ratio everywhere (search results, today's dish, day cards) instead of being cut to a fixed height; today's picture is at most 26rem wide.
+
 ## 0.9.14
 
 - Shopping list: tinned or puréed goods, stock and sauces go to Pantry and spice forms such as "paprika, sweet" to "Probably at home", even when the manufacturer files them under vegetables. The start view shows only the weekday for planned dishes.

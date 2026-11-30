@@ -209,7 +209,8 @@ class McRecipePanel extends HTMLElement {
         #content[data-view]:not([data-view="title"]){display:block}
         #content[data-view="title"]>#shoppingPane,#content[data-view="title"]>#planPane,
         #content[data-view="shopping"]>:not(#shoppingPane),#content[data-view="planner"]>:not(#planPane){display:none}
-        img{width:88px;height:66px}
+        /* Manufacturer pictures are 1560 x 945; every picture keeps that ratio instead of a fixed height. */
+        img{width:88px;height:auto;aspect-ratio:1560/945}
         #items .similar{margin:10px 0 2px;font-weight:600}
         #ownRecipe>summary{font-size:1.15rem;font-weight:600}
         #groups li::before{content:"•";border:0;inline-size:auto;block-size:auto;border-radius:0}
@@ -219,16 +220,16 @@ class McRecipePanel extends HTMLElement {
         #today:empty{display:none}
         #today{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0 0 16px;padding:12px;border-radius:12px;
           border:2px solid color-mix(in srgb,var(--primary-color,Highlight) 60%,var(--primary-text-color,CanvasText))}
-        #today img{width:100%;height:13rem}
+        #today img{width:100%;height:auto;aspect-ratio:1560/945}
         #today h3{font-size:1.3rem;margin:4px 0} #today .time{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
         #today input[type=time]{width:auto;min-height:44px}
-        @media(min-width:700px){#today{grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:center}}
+        @media(min-width:700px){#today{grid-template-columns:minmax(0,26rem) minmax(0,1fr);align-items:center}}
         main:has(#content[data-view="planner"]){max-width:min(100%,112rem)}
         #days{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(11.5rem,1fr))}
         .day{padding:10px;border-radius:10px;border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 35%,transparent);display:flex;flex-direction:column;gap:6px}
         .day.today{border:2px solid color-mix(in srgb,var(--primary-color,Highlight) 60%,var(--primary-text-color,CanvasText))}
         .day.past{opacity:.6} .day.empty{border-style:dashed}
-        .day img{width:100%;height:7rem}
+        .day img{width:100%;height:auto;aspect-ratio:1560/945}
         .day span,.day small,#today small{display:block}
         .day small{color:color-mix(in srgb,var(--primary-text-color,CanvasText) 80%,transparent);font-size:15px}
         .links{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
