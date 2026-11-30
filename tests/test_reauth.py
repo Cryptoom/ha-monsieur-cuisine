@@ -63,11 +63,12 @@ class Zaehler:
         self.aufrufe = []
         self.user_id = 42
 
-    async def login_with_code(self, session, code, verifier, *, language):
+    async def login_with_code(self, session, code, verifier, *, language, companion_app_id=None):
         self.language = language
+        self.companion_app_id = companion_app_id
         self.aufrufe.append((code, verifier))
         return {"jwt": "JWT-NEU", "user": {"id": self.user_id, "displayName": "Georg"},
-                "companion_app_id": "APP", "lidl_refresh_token": "RT-NEU"}
+                "companion_app_id": companion_app_id or "NEW-APP", "lidl_refresh_token": "RT-NEU"}
 
 
 ZAEHLER = Zaehler()
@@ -206,6 +207,7 @@ def test_reauth_frischt_bestehenden_eintrag_auf_statt_neu_anzulegen():
     assert entry.data[CONST["CONF_LIDL_REFRESH_TOKEN"]] == "RT-NEU"
     # … der Companion-App-Wert bleibt erhalten, und der Eintrag wurde neu geladen.
     assert entry.data[CONST["CONF_COMPANION_APP_ID"]] == "APP"
+    assert ZAEHLER.companion_app_id == "APP"
     assert flow.hass.config_entries.reloaded == ["e1"]
     assert len(ZAEHLER.aufrufe) == 1
 

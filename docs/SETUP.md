@@ -74,9 +74,12 @@ For an English import, run **monsieur_cuisine.send_recipe** with **dry_run: true
 - **Dialog stays on "Open website":** The browser helper is not installed or not
   active – without it the code doesn't arrive.
 - **"Connection failed":** Network/cloud not reachable right now – try again later.
-- **Device shows "disconnected":** The Monsieur logs itself off the cloud after a
-  short while (power saving). It is connected while cooking.
+- **Cloud connection shows disconnected while cooking updates arrive.** Compare the time of the last device update with the cloud device-list reading. The two sources update independently.
 
 ## Privacy
 - **No credentials** are stored – only the cloud session tokens (in the HA entry).
   Each user uses their **own account**. The captcha is never bypassed.
+
+## Preview a recipe from the iPhone share sheet
+
+On iOS 17 or later, open Shortcuts and create a shortcut that accepts **URLs** from the share sheet. Add a **Dictionary** with the text key `url` set to the shared URL and the Boolean key `dry_run` set to true. In the Home Assistant **Perform action** step, select your server, choose `monsieur_cuisine.send_recipe`, and use that dictionary for the action data. If several Monsieur Cuisine accounts are loaded, add the chosen account's `config_entry_id`. Use **Show Result** to read the returned preview and warnings. Sharing a recipe this way leaves it available for review before you decide to save a draft. [HA Companion shortcut setup](https://companion.home-assistant.io/docs/integrations/siri-shortcuts/)

@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+import aiohttp
+
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -26,12 +28,8 @@ from homeassistant.util import dt as dt_util
 from .const import DATA_ACCOUNT, DOMAIN
 from .coordinator import McAccountCoordinator
 from .entity import main_device_id
-from .mcbridge.account import PlannerEvent, planner_events
+from .mcbridge.account import PlannerEvent, planner_events, planner_windows
 from .mcbridge.client import McApiError, McClient
-
-# Höchste von der API erlaubte Abrufspanne.
-MAX_SPAN = timedelta(days=30)
-
 
 def _als_event(ev: PlannerEvent) -> CalendarEvent:
     return CalendarEvent(
@@ -48,6 +46,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
     add([McWeeklyPlanner(daten[DATA_ACCOUNT], daten["client"], entry.entry_id,
                          main_device_id(daten["coordinator"]))])
 
+
+MAX_PLANNER_DAYS = 400
 
 class McWeeklyPlanner(CoordinatorEntity[McAccountCoordinator], CalendarEntity):
     """Der Wochenplaner als Ganztags-Kalender."""
@@ -84,22 +84,20 @@ class McWeeklyPlanner(CoordinatorEntity[McAccountCoordinator], CalendarEntity):
     ) -> list[CalendarEvent]:
         """Termine im angefragten Zeitraum, in ≤1-Monats-Scheiben geholt."""
         gefunden: dict[str, PlannerEvent] = {}
-        if end_date <= start_date:
+        if dt_util.as_utc(end_date) <= dt_util.as_utc(start_date):
             return []
         # Calendar windows arrive as instants. Query every overlapping HA-local day.
         first_day = dt_util.as_local(start_date).date()
         last_day = dt_util.as_local(dt_util.as_utc(end_date) - timedelta(microseconds=1)).date()
-        start = int(dt_util.start_of_local_day(first_day).timestamp())
-        stop = int(dt_util.start_of_local_day(last_day + timedelta(days=1)).timestamp())
-        while start < stop:
-            ende = min(start + int(MAX_SPAN.total_seconds()), stop)
+        # A calendar card asks for weeks or months; cap very long ranges to limit cloud requests.
+        last_day = min(last_day, first_day + timedelta(days=MAX_PLANNER_DAYS))
+        for start, ende in planner_windows(first_day, last_day + timedelta(days=1), dt_util.DEFAULT_TIME_ZONE):
             try:
                 data = await self._client.get_weekly_planner(start, ende)
-            except McApiError as err:
+            except (McApiError, aiohttp.ClientError, TimeoutError) as err:
                 raise HomeAssistantError("Unable to read the Monsieur Cuisine weekly planner") from err
             for ev in planner_events(data["weeklyPlanner"], self._client.language):
                 gefunden[ev.uid] = ev
-            start = ende
 
         return [_als_event(ev) for ev in sorted(gefunden.values(), key=lambda event: event.day)
                 if first_day <= ev.day <= last_day]

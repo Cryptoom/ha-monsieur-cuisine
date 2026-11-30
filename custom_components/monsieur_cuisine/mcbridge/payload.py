@@ -30,6 +30,9 @@ def _step_payload(step: Step) -> dict[str, Any]:
         return out
     if s.mode == "scale":
         settings = [{"order": 0, "weight": s.weight}]
+    elif s.mode == "roasting":
+        # Stored form of a Roast step entered in the manufacturer editor (read on 30 November 2026).
+        settings = [{"order": 0, "temperature": s.temperature, "time": s.time_s}]
     else:
         settings = [{"order": 0, "temperature": s.temperature, "speed": s.speed,
                      "time": s.time_s, "clockwise": s.clockwise}]

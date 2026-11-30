@@ -10,6 +10,8 @@ Ergebnis ist immer ein Vorschlag: unsichere Stellen landen in recipe.warnings.
 from __future__ import annotations
 
 import re
+from decimal import Decimal
+from fractions import Fraction
 
 from .models import (
     MAX_DESCRIPTION,
@@ -33,8 +35,54 @@ _TOKEN = rf"(?:{_TIME}|{_TEMP}|{_DIR}|{_SPEED})"
 _SEPARATOR = r"(?:\s*/\s*|\s*,\s*(?:(?:at|on|for|in)\s+)?|\s+(?:at|on|for|in)\s+)"
 _CHAIN = re.compile(rf"(?<!\w){_TOKEN}(?:{_SEPARATOR}{_TOKEN})*(?!\w)", re.IGNORECASE)
 
-_SCALE = re.compile(r"(\d+)\s*g\b[^.]*?\b(einwiegen|abwiegen|einwägen|abwägen)", re.IGNORECASE)
-_EN_SCALE = re.compile(r"\bweigh(?:\s+out)?\s+(\d+)\s*(?:g|grams?)\b", re.IGNORECASE)
+_NUMBER = r"(?:(?:\d+\s+)?\d+/\d+|\d+(?:[.,]\d+)?)"
+_MASS = rf"(?P<amount>{_NUMBER})\s*(?P<unit>kg|g|grams?|gramm)\b"
+_SCALE = re.compile(rf"(?<![\w.,/+\-]){_MASS}[^.!?]*?\b(?:einwiegen|abwiegen|einwägen|abwägen)", re.I)
+_EN_SCALE = re.compile(rf"\bweigh(?:\s+out)?\s+{_MASS}", re.I)
+
+
+# Roast (German: Anbraten) as the manufacturer editor offers it: 0 to 840 seconds and
+# the temperature steps 0, 37, 40 ... 130 °C. Speed and direction belong to the programme.
+_ROAST = re.compile(r"\b(?:roast(?:ing)?\s+(?:button|programme|program|mode|function)"
+                    r"|browning\s+(?:programme|program|mode|function)"
+                    r"|anbrat(?:en)?[- ]?(?:taste|programm|funktion|modus))\b", re.IGNORECASE)
+_ROAST_TEMPERATURES = {0, 37, *range(40, 131, 5)}
+
+
+def _roast_setting(sentence: str, warnings: list[str], language: str) -> MachineSetting | None:
+    """A browning instruction with exactly one stated time and temperature, else None."""
+    if not _ROAST.search(sentence):
+        return None
+    english = language.startswith("en")
+    times = re.findall(_DURATION, sentence, re.IGNORECASE)
+    temperatures = re.findall(r"(\d+)\s*°\s*C\b", sentence)
+    uncertain = re.search(r"\b(?:if|unless|until|falls|wenn|bis)\b|\d\s*(?:to|bis|-|\u2013)\s*\d|°\s*F\b", sentence, re.IGNORECASE)
+    if uncertain or len(times) != 1 or len(temperatures) != 1:
+        warnings.append(("Browning stays a text step. State one time and one temperature: " if english else
+                         "Anbraten bleibt ein Textschritt. Bitte genau eine Zeit und eine Temperatur angeben: ") + sentence)
+        return None
+    seconds, temperature = _seconds(times[0]), int(temperatures[0])
+    if not 0 < seconds <= 840 or temperature not in _ROAST_TEMPERATURES:
+        warnings.append(("Browning stays a text step. The Roast programme allows up to 14 minutes and 130 °C: " if english else
+                         "Anbraten bleibt ein Textschritt. Das Programm erlaubt bis 14 Minuten und 130 °C: ") + sentence)
+        return None
+    return MachineSetting(mode="roasting", time_s=seconds, temperature=temperature)
+
+
+def _scale_grams(sentence: str) -> int | None:
+    text = sentence.translate(_FRACTIONS)
+    match = _EN_SCALE.search(text) or _SCALE.search(text)
+    if not match:
+        return None
+    # Additional quantities or negation make the intended scale target ambiguous.
+    outside = text[:match.start("amount")] + text[match.end("amount"):]
+    if re.search(r"\d|\b(?:nicht|kein\w*|not|never|about|ca|etwa|circa|ungefähr|approximately|up to|bis zu)\b", outside, re.I):
+        return None
+    try:
+        grams = _quantity(match["amount"]) * (1000 if match["unit"].lower() == "kg" else 1)
+    except (ValueError, ZeroDivisionError):
+        return None
+    return int(grams) if grams.denominator == 1 and grams > 0 else None
 
 
 def parse_setting(chain: str, warnings: list[str] | None = None, *, language: str = "de-DE") -> MachineSetting | None:
@@ -167,6 +215,8 @@ _HINT = re.compile(r"^(Nicht|Achtung|Tipp|Hinweis|Dabei|Sonst|So\b|Wichtig)", re
 
 def _chunks(text: str, limit: int = MAX_DESCRIPTION) -> list[str]:
     """Teilt zu lange Beschreibungen an Satzgrenzen."""
+    if not text.strip():
+        return []
     if len(text) <= limit:
         return [text]
     out, cur = [], ""
@@ -178,7 +228,8 @@ def _chunks(text: str, limit: int = MAX_DESCRIPTION) -> list[str]:
             cur = f"{cur} {s}".strip()
     if cur:
         out.append(cur)
-    return [c[:limit] for c in out]
+    from textwrap import wrap
+    return [piece for chunk in out for piece in wrap(chunk, width=limit, break_on_hyphens=False)]
 
 
 # --- Schritte --------------------------------------------------------------
@@ -199,6 +250,13 @@ def translate_step(text: str, warnings: list[str], *, language: str = "de-DE") -
         pending.clear()
 
     for sentence in _sentences(text):
+        roast = _roast_setting(sentence, warnings, language)
+        if roast:
+            flush()
+            desc = _clean(sentence)
+            steps.append(Step(title=make_title(desc), description=desc[:MAX_DESCRIPTION], setting=roast))
+            steps.extend(Step(title=make_title(c), description=c) for c in _chunks(desc[MAX_DESCRIPTION:]))
+            continue
         # An incomplete English setting can lose a temperature, time or direction.
         # Keep the original instruction if we cannot represent it faithfully.
         if re.search(r"\b(?:speed|weigh)\b", sentence, re.I) and re.search(
@@ -226,12 +284,13 @@ def translate_step(text: str, warnings: list[str], *, language: str = "de-DE") -
                 # Hinweis gehört zum vorherigen Maschinenschritt
                 last.description = f"{last.description} {sentence}".strip()
                 continue
-            scale = _SCALE.search(sentence) or _EN_SCALE.search(sentence)
-            if scale:
+            grams = _scale_grams(sentence)
+            if grams is not None:
                 flush()
                 desc = _clean(sentence)
                 steps.append(Step(title=make_title(desc), description=desc[:MAX_DESCRIPTION],
-                                  setting=MachineSetting(mode="scale", weight=int(scale.group(1)))))
+                                  setting=MachineSetting(mode="scale", weight=grams)))
+                steps.extend(Step(title=make_title(c), description=c) for c in _chunks(desc[MAX_DESCRIPTION:]))
             else:
                 pending.append(sentence)
             continue
@@ -245,6 +304,7 @@ def translate_step(text: str, warnings: list[str], *, language: str = "de-DE") -
             # Retain the source wording for English instructions, including connectors.
             description = _clean(sentence) if language.startswith("en") else desc
             steps.append(Step(title=title, description=description[:MAX_DESCRIPTION], setting=st))
+        steps.extend(Step(title=make_title(c), description=c) for c in _chunks(description[MAX_DESCRIPTION:]))
     flush()
     return steps
 
@@ -264,12 +324,16 @@ _UNIT_MAP = {
 _AMOUNT = r"(?:\d+\s+)?\d+/\d+|\d+(?:[.,]\d+)?(?:\s*-\s*\d+(?:[.,]\d+)?)?"
 _LINE = re.compile(rf"^\s*(?P<amount>{_AMOUNT})?\s*(?P<unit>[A-Za-zÄÖÜäöüß.]+)?\s+(?P<name>.+?)\s*$")
 _FRACTIONS = str.maketrans({"½": " 1/2", "¼": " 1/4", "¾": " 3/4", "⅓": " 1/3", "⅔": " 2/3", "⅛": " 1/8"})
-_EN_UNITS = {"g": "g", "gram": "g", "grams": "g"}
+# Units of the English manufacturer editor (read on 30 November 2026). A recipe
+# saved in the editor stores "tbsp" and "tsp" in the unit field.
+_EN_UNITS = {"g": "g", "gram": "g", "grams": "g", "tbsp": "tbsp", "tablespoon": "tbsp", "tablespoons": "tbsp",
+             "tsp": "tsp", "teaspoon": "tsp", "teaspoons": "tsp", "pinch": "pinch", "pinches": "pinches",
+             "punnet": "punnet", "punnets": "punnets"}
 _FREE_UNITS = {
     "kg", "ml", "l", "liter", "päckchen", "pck", "dose", "dosen", "bund", "becher",
     "glas", "zehe", "zehen", "scheibe", "scheiben", "messlöffel", "tasse", "tassen",
     "tbsp", "tsp", "tablespoon", "tablespoons", "teaspoon", "teaspoons", "cup", "cups",
-    "pinch", "pinches", "oz", "ounce", "ounces", "lb", "lbs", "pound", "pounds",
+    "pinch", "pinches", "punnet", "punnets", "oz", "ounce", "ounces", "lb", "lbs", "pound", "pounds",
     "litre", "litres", "liters", "clove", "cloves", "can", "cans", "bunch", "bunches",
 }
 
@@ -279,14 +343,22 @@ def map_ingredient(name: str, amount: float | str | None, unit: str | None, *, l
 
     Unbekannte Einheiten (ml, Päckchen, Dose …) wandern in Klammern an den Namen.
     """
-    amt = _fmt_amount(amount)
     u = (unit or "").strip()
     units = _EN_UNITS if language.startswith("en") else _UNIT_MAP
     key = u.lower() if u.lower() in units else u.lower().rstrip(".")
+    amt = ""
+    if amount is not None and str(amount).strip():
+        try:
+            quantity = _quantity(str(amount).translate(_FRACTIONS))
+            if key == "kg":
+                quantity *= 1000
+            amt = _decimal_amount(quantity)
+        except (ValueError, ZeroDivisionError):
+            return Ingredient(name=" ".join(str(v).strip() for v in (amount, u, name) if v))
     if not u:
         return Ingredient(name=name.strip(), amount=amt, unit="")
     if key == "kg" and amt:
-        return Ingredient(name=name.strip(), amount=_fmt_amount(_to_float(amt) * 1000), unit="g")
+        return Ingredient(name=name.strip(), amount=amt, unit="g")
     if key in units:
         return Ingredient(name=name.strip(), amount=amt, unit=units[key])
     return Ingredient(name=f"{name.strip()} ({u})", amount=amt, unit="")
@@ -303,28 +375,22 @@ def parse_ingredient_line(line: str, *, language: str = "de-DE") -> Ingredient:
         # kein Einheitswort, sondern Teil des Namens ("2 Eier")
         name = f"{unit} {name}"
         unit = None
-    try:
-        return map_ingredient(name, amount, unit, language=language)
-    except (ValueError, ZeroDivisionError):
-        return Ingredient(name=line)
+    ingredient = map_ingredient(name, amount, unit, language=language)
+    return ingredient if ingredient.amount else Ingredient(name=line)
 
 
-def _to_float(v: str) -> float:
-    return float(str(v).replace(",", ".").split("-")[0].strip())
+def _quantity(value: str) -> Fraction:
+    parts = value.strip().replace(",", ".").split()
+    if len(parts) == 2 and parts[0].isdigit() and re.fullmatch(r"\d+/\d+", parts[1]):
+        return Fraction(parts[0]) + Fraction(parts[1])
+    if len(parts) == 1 and re.fullmatch(r"[+-]?\d+(?:[.]\d+|/\d+)?", parts[0]):
+        return Fraction(parts[0])
+    raise ValueError("Ambiguous quantity")
 
 
-def _fmt_amount(v) -> str:
-    if v is None or v == "":
-        return ""
-    if isinstance(v, (int, float)):
-        f = float(v)
-    else:
-        s = str(v).strip()
-        if "/" in s:
-            whole, _, fraction = s.rpartition(" ")
-            a, b = fraction.split("/", 1)
-            f = float(whole or 0) + float(a) / float(b)
-        else:
-            f = _to_float(s)  # bei Spannen ("1-2") zählt der erste Wert
-    # Der Editor nutzt ein Zahlenfeld → Dezimalpunkt
-    return str(int(f)) if f == int(f) else f"{f:.2f}".rstrip("0").rstrip(".")
+def _decimal_amount(quantity: Fraction) -> str:
+    # An editor number must represent the source quantity exactly.
+    decimal = Decimal(quantity.numerator) / Decimal(quantity.denominator)
+    if Fraction(decimal) != quantity:
+        raise ValueError("Quantity cannot be represented exactly")
+    return format(decimal, "f")

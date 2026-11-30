@@ -79,6 +79,11 @@ class McConfigFlow(ConfigFlow, domain=DOMAIN):
     # sonst erzwingt ein Update eine neue Anmeldung.
     VERSION = 2
 
+    @staticmethod
+    def async_get_options_flow(config_entry: ConfigEntry):
+        from .smart_setup import SmartOptionsFlow
+        return SmartOptionsFlow(config_entry)
+
     def __init__(self) -> None:
         self._region = "CY"
         self._pkce: PkcePair | None = None
@@ -221,8 +226,12 @@ class McConfigFlow(ConfigFlow, domain=DOMAIN):
         """
         if self._login_task is None:
             session = async_get_clientsession(self.hass)
+            identity = {}
+            if self._reauth_entry is not None and (app_id := self._reauth_entry.data.get(CONF_COMPANION_APP_ID)):
+                identity["companion_app_id"] = app_id
             self._login_task = self.hass.async_create_task(
-                login_with_code(session, code, self._pkce.verifier, language=CLOUD_LANGUAGES[self._region])
+                login_with_code(session, code, self._pkce.verifier, language=CLOUD_LANGUAGES[self._region],
+                                **identity)
             )
         try:
             self._login = await self._login_task

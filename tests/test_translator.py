@@ -121,7 +121,7 @@ def test_cyprus_recipe_from_html_to_preview_and_payload():
     group = serving["ingredientGroups"][0]
     assert group["name"] == "Ingredients"
     assert [(i["amount"], i["unit"], i["name"]) for i in group["ingredients"]] == [
-        ("1.5", "", "stock (cups)"), ("0.5", "", "olive oil (tbsp)"),
+        ("1.5", "", "stock (cups)"), ("0.5", "tbsp", "olive oil"),
         ("2", "", "large lemons"), ("500", "g", "carrots")]
     steps = serving["steps"]
     assert steps[0]["mode"]["deviceSettings"][0]["weight"] == 250
@@ -143,3 +143,137 @@ def test_english_instruction_boundaries():
         steps = translate_step(text, [], language="en-US")
         assert all(s.setting is None for s in steps), text
         assert steps[0].description == text
+
+
+def test_cy_de_mass_volume_and_spoons():
+    for language, line, expected in (
+        ("en-US", "½ kg flour", ("500", "g", "flour")),
+        ("en-US", "1/8 tbsp oil", ("0.125", "tbsp", "oil")),
+        ("en-US", "1 cup milk", ("1", "", "milk (cup)")),
+        ("de-DE", "1,5 l Milch", ("1.5", "", "Milch (l)")),
+        ("de-DE", "2 EL Öl", ("2", "El", "Öl")),
+        ("de-DE", "1 TL Salz", ("1", "Tl", "Salz")),
+        ("de-DE", "1-2 kg Mehl", ("", "", "1-2 kg Mehl")),
+    ):
+        ingredient = parse_ingredient_line(line, language=language)
+        assert (ingredient.amount, ingredient.unit, ingredient.name) == expected
+
+    for language, valid, ambiguous in (
+        ("en-US", "Weigh out ½ kg flour.", ["Weigh 1 cup milk.", "Weigh 2 tbsp oil.", "Weigh 1/2 g salt."]),
+        ("de-DE", "0,5 kg Mehl einwiegen.", ["1,5 l Milch einwiegen.", "1-2 g Salz einwiegen.",
+                                           "1 EL Öl und 20 g Mehl einwiegen."]),
+    ):
+        assert translate_step(valid, [], language=language)[0].setting.weight == 500
+        for sentence in ambiguous:
+            step, = translate_step(sentence, [], language=language)
+            assert step.setting is None and step.description == sentence
+
+
+def test_review_flags_missing_halloumi_and_keeps_long_instruction():
+    from mcbridge.sources import from_schema_org
+    instruction = "Add peas and " + "stir gently " * 40 + "then serve."
+    recipe = from_schema_org({"name":"Halloumi with peas","recipeIngredient":["1 cup peas"],
+                              "recipeInstructions":instruction}, language="en-US")
+    assert any("halloumi" in w.lower() for w in recipe.warnings)
+    assert "then serve." in recipe.steps[-1].description
+
+
+def test_source_step_names_title_the_machine_setting_or_the_first_part():
+    from mcbridge import from_schema_org
+    recipe = from_schema_org({"name": "Soup", "recipeYield": "2", "recipeIngredient": ["500 g potatoes"],
+        "recipeInstructions": [
+            {"@type": "HowToStep", "name": "Prepare the vegetables", "text": "Peel the potatoes."},
+            {"@type": "HowToStep", "name": "Chop the onion",
+             "text": "Chop the onion for 5 seconds/speed 5. Once the blade stops, scrape down the sides."},
+            {"@type": "HowToStep", "name": "Cook the potatoes",
+             "text": "Add the potatoes and stock. Cook the soup for 25 minutes/100 °C/speed 1/reverse."},
+            {"@type": "HowToStep", "name": "Blend twice",
+             "text": "Blend for 10 seconds/speed 5. Rest the soup. Blend for 20 seconds/speed 8."},
+            {"@type": "HowToStep", "name": "Check a potato",
+             "text": "If still firm, cook for another 3 to 5 minutes at 100 °C in reverse at the first speed setting."},
+            {"@type": "HowToStep", "name": "Serve with parsley.", "text": "Serve with parsley."},
+            {"@type": "HowToStep", "name": "N" * 120, "text": "Taste the soup."},
+            {"@type": "HowToStep", "name": "Only a name"},
+            "Ladle into bowls."]}, language="en-US")
+    assert [(step.title, bool(step.setting)) for step in recipe.steps] == [
+        ("Prepare the vegetables", False),
+        ("Chop the onion", True), ("Once the blade stops", False),
+        ("Add the potatoes and stock", False), ("Cook the potatoes", True),
+        ("Blend twice", True), ("Rest the soup", False), ("Blend", True),
+        ("Check a potato", False),
+        ("Serve with parsley", False),
+        ("N" * 80, False),
+        ("Only a name", False),
+        ("Ladle into bowls", False)]
+
+
+def test_preparation_time_comes_from_the_source_or_is_reported_missing():
+    from mcbridge import from_schema_org
+    base = {"name": "Soup", "recipeYield": "2", "recipeIngredient": ["500 g potatoes"],
+            "recipeInstructions": ["Peel the potatoes."]}
+    stated = from_schema_org({**base, "prepTime": "PT10M", "totalTime": "PT50M"}, language="en-US")
+    assert (stated.preparation_min, stated.ready_in_min) == (10, 50)
+    assert not any("Preparation time" in w for w in stated.warnings)
+    derived = from_schema_org({**base, "cookTime": "PT35M", "totalTime": "PT50M"}, language="en-US")
+    assert (derived.preparation_min, derived.ready_in_min) == (15, 50)
+    for times in ({"totalTime": "PT50M"}, {"cookTime": "PT50M"}, {"cookTime": "PT50M", "totalTime": "PT50M"},
+                  {"cookTime": "PT60M", "totalTime": "PT50M"}, {}):
+        missing = from_schema_org({**base, **times}, language="en-US")
+        assert missing.preparation_min == 0
+        assert sum("Preparation time missing" in w for w in missing.warnings) == 1
+    german = from_schema_org({**base, "totalTime": "PT50M"}, language="de-DE")
+    assert sum("Vorbereitungszeit fehlt" in w for w in german.warnings) == 1
+
+
+def test_english_recipes_use_the_english_difficulty_and_category_identifiers():
+    from mcbridge import from_schema_org
+    base = {"name": "Soup", "recipeYield": "2", "prepTime": "PT5M", "totalTime": "PT20M",
+            "recipeIngredient": ["500 g potatoes"], "recipeInstructions": ["Peel the potatoes."]}
+    plain = from_schema_org(base, language="en-US")
+    assert plain.complexity_id == 16 and plain.category_ids == []
+    assert "Difficulty is not part of the recipe data. Medium is used." in plain.warnings
+    assert any(w.startswith("No category.") for w in plain.warnings)
+    soup = from_schema_org({**base, "recipeCategory": "Soups and  Stews"}, language="en-US")
+    assert soup.category_ids == [226] and not any(w.startswith("No category.") for w in soup.warnings)
+    assert build_payload(soup, status="private-publish")["complexityId"] == 16
+    assert build_payload(soup, status="private-publish")["categoryIds"] == [226]
+    several = from_schema_org({**base, "recipeCategory": ["Dinner", "dinner", "Street food"]}, language="en-US")
+    assert several.category_ids == [330]
+    assert "Category not available in the manufacturer editor: Street food" in several.warnings
+    german = from_schema_org({**base, "recipeCategory": ["Suppen und Eintöpfe", "Dinner"]}, language="de-DE")
+    assert german.complexity_id == 99 and german.category_ids == [228]
+    assert "Kategorie im Hersteller-Editor nicht vorhanden: Dinner" in german.warnings
+    assert "Die Schwierigkeit steht nicht in den Rezeptdaten. Es wird Mittel verwendet." in german.warnings
+    assert any(w.startswith("Keine Kategorie.") for w in from_schema_org(base, language="de-DE").warnings)
+
+
+def test_browning_with_one_time_and_temperature_becomes_a_roast_step():
+    from mcbridge import from_schema_org
+    recipe = from_schema_org({"name": "Soup", "recipeYield": "2", "prepTime": "PT5M", "totalTime": "PT20M",
+        "recipeIngredient": ["50 g bacon", "½ tsp salt", "2 teaspoons oil", "1 pinch pepper", "500 ml stock"],
+        "recipeInstructions": [
+            {"@type": "HowToStep", "name": "Brown the bacon", "text": "Add the bacon and take out the measuring cup. "
+             "Select the browning programme on the Smart and set it to 4 minutes at 130 °C."},
+            "With the measuring cup out, use the roast button for another 3 minutes at 120 °C.",
+            "If still pale, use the browning programme for another 2 minutes at 130 °C.",
+            "Use the browning programme for 2 to 3 minutes at 130 °C.",
+            "Sauté with the roast button/3 minutes.",
+            "Use the browning programme for 20 minutes at 130 °C.",
+            "Use the browning programme for 3 minutes at 128 °C."]}, language="en-US")
+    settings = [(s.title, s.setting and (s.setting.mode, s.setting.time_s, s.setting.temperature)) for s in recipe.steps]
+    assert settings[:3] == [("Add the bacon and take out the measuring cup", None),
+                            ("Brown the bacon", ("roasting", 240, 130)),
+                            ("With the measuring cup out", ("roasting", 180, 120))]
+    assert all(setting is None for _, setting in settings[3:]) and len(settings) == 8
+    assert sum("Browning stays a text step" in w for w in recipe.warnings) == 5
+    assert recipe.steps[1].setting.describe("en-US") == "Roast / 4 min / 130 °C"
+    steps = build_payload(recipe)["servingSizes"][0]["steps"]
+    assert steps[1]["mode"] == {"type": "roasting", "modeSetting": None,
+                                "deviceSettings": [{"order": 0, "temperature": 130, "time": 240}]}
+    units = [(i["amount"], i["unit"], i["name"])
+             for i in build_payload(recipe)["servingSizes"][0]["ingredientGroups"][0]["ingredients"]]
+    assert units == [("50", "g", "bacon"), ("0.5", "tsp", "salt"), ("2", "tsp", "oil"),
+                     ("1", "pinch", "pepper"), ("500", "", "stock (ml)")]
+    german = from_schema_org({"name": "Suppe", "recipeYield": "2", "recipeIngredient": ["50 g Speck"],
+        "recipeInstructions": ["Mit der Anbraten-Taste 3 Minuten bei 130 °C anbraten."]}, language="de-DE")
+    assert german.steps[0].setting.describe("de-DE") == "Anbraten / 3 Min. / 130 °C"

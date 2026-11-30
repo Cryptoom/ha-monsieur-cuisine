@@ -13,6 +13,26 @@ DEVICE_MC_SMART = 13  # "MC3.0"
 # Schwierigkeit (complexityId) – bisher nur "Mittel" belegt
 COMPLEXITY_MEDIUM = 99
 
+# The identifiers differ per catalogue language. Both sets were read from the
+# manufacturer's recipe editor on 30 November 2026. The service answers an
+# identifier of another language with HTTP 403, code 40009 "Invalid complexity".
+COMPLEXITY_EN = {"easy": 22, "medium": 16, "difficult": 20}
+COMPLEXITY_DE = {"einfach": 142, "mittel": COMPLEXITY_MEDIUM, "schwer": 104}
+CATEGORIES_DE = {
+    "food processor": 554, "vegan": 579, "vegetarisch": 588, "saucen & dips": 220, "suppen & eintöpfe": 228,
+    "salate": 236, "beilagen": 244, "snacks": 252, "hauptgerichte": 260, "babynahrung": 268, "getränke": 276,
+    "one-pot / all-in-one": 284, "desserts": 308, "backen": 316, "frühstück": 324, "abendessen": 332,
+    "vorspeisen": 340, "marmelade & gelee": 348, "küche deutsch": 471, "küche französisch": 472,
+    "küche spanisch": 499, "küche italienisch": 473, "küche polnisch": 498,
+}
+CATEGORIES_EN = {
+    "food processor": 553, "vegan": 572, "vegetarian": 581, "sauces & dips": 218, "soups & stews": 226,
+    "salads": 234, "side dishes": 242, "snacks": 250, "main courses": 258, "baby food": 266, "drinks": 274,
+    "one-pot / all-in-one": 282, "desserts": 306, "baking": 314, "breakfast": 322, "dinner": 330,
+    "starters": 338, "jams & jellies": 346, "german cuisine": 457, "french cuisine": 458,
+    "spanish cuisine": 492, "italian cuisine": 460, "polish cuisine": 461,
+}
+
 # Grenzen aus dem Website-Editor
 MAX_TITLE = 80
 MAX_DESCRIPTION = 240
@@ -30,6 +50,7 @@ class MachineSetting:
     mode:
       "customized" – Manuelles Kochen (time, speed, temperature, clockwise)
       "scale"      – Waage (weight)
+      "roasting":    Anbraten / Roast (time, temperature); the Smart sets speed and direction
     """
 
     mode: str = "customized"
@@ -43,13 +64,15 @@ class MachineSetting:
         english = language.startswith("en")
         if self.mode == "scale":
             return f"Weigh {self.weight} g" if english else f"Waage {self.weight} g"
-        parts = []
+        parts = ["Roast" if english else "Anbraten"] if self.mode == "roasting" else []
         if self.time_s:
             m, s = divmod(self.time_s, 60)
             minutes, seconds = ("min", "sec") if english else ("Min.", "Sek.")
             parts.append(" ".join(f"{value} {unit}" for value, unit in ((m, minutes), (s, seconds)) if value))
         if self.temperature:
             parts.append(f"{self.temperature} °C")
+        if self.mode == "roasting":
+            return " / ".join(parts)
         parts.append(f"speed {self.speed}" if english else f"Stufe {self.speed}")
         if not self.clockwise:
             parts.append("reverse" if english else "Linkslauf")
