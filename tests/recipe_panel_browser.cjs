@@ -121,7 +121,7 @@ for (const language of ["en", "de"]) {
     await el("days").getByText(/Weekly soup/).waitFor();
     assert.equal(at(), "/mc-recipes/planner");
     // Today's dish with picture, start time for 19:00 and its ingredients from the shopping list.
-    assert.match(await el("today").textContent(), language === "de" ? /Start um 18:30/ : /Start at 18:30/);
+    assert.match(await el("today").textContent(), language === "de" ? /Start um 18:30/ : /Start at 6:30\sPM/);
     assert.equal(await el("today").locator("img").getAttribute("src"), "https://fixture.invalid/soup");
     assert.match(await el("days").locator(".day.today summary").textContent(), /\(1\/1\)/);
     assert.match(await el("planHead").textContent(), /^1 (dish|Gericht) ·/);

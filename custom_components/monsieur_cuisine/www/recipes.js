@@ -168,7 +168,6 @@ class McRecipePanel extends HTMLElement {
           background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
           background-position:calc(100% - 17px) center,calc(100% - 12px) center;background-size:5px 5px;background-repeat:no-repeat}
         #actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 3px 8px}
-        #actions a{display:inline-flex;align-items:center;min-height:44px;color:var(--primary-text-color)}
         #actions output:empty{display:none}
         #controls:disabled{cursor:progress}
         button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--primary-text-color,CanvasText);outline-offset:2px}
@@ -191,7 +190,6 @@ class McRecipePanel extends HTMLElement {
         summary:focus-visible,textarea:focus-visible{outline:2px solid var(--primary-text-color,CanvasText);outline-offset:2px}
         #shopping>summary{font-size:1.15rem;font-weight:600}
         #group{margin:4px 0 12px}
-        #groups details{border-top:1px solid var(--divider-color,#888)}
         #groups summary{font-weight:600}
         #groups ul{list-style:none;margin:0 0 8px;padding:0}
         #groups li{display:flex;align-items:baseline;gap:10px;padding:6px 0;overflow-wrap:anywhere}
@@ -224,16 +222,34 @@ class McRecipePanel extends HTMLElement {
         #today h3{font-size:1.3rem;margin:4px 0} #today .time{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
         #today input[type=time]{width:auto;min-height:44px}
         @media(min-width:700px){#today{grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:center}}
-        #days{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr))}
+        main:has(#content[data-view="planner"]){max-width:min(100%,112rem)}
+        #days{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(11.5rem,1fr))}
         .day{padding:10px;border-radius:10px;border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 35%,transparent);display:flex;flex-direction:column;gap:6px}
         .day.today{border:2px solid color-mix(in srgb,var(--primary-color,Highlight) 60%,var(--primary-text-color,CanvasText))}
         .day.past{opacity:.6} .day.empty{border-style:dashed}
         .day img{width:100%;height:7rem}
         .day span,.day small,#today small{display:block}
         .day small{color:color-mix(in srgb,var(--primary-text-color,CanvasText) 80%,transparent);font-size:15px}
-        .day a,#today a{display:inline-flex;align-items:center;min-height:44px;color:var(--primary-text-color)}
-        .day details summary{padding-block:8px}
-        .day ul{margin:0;padding-inline-start:18px}
+        .links{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+        .links>*{margin:0}
+        a.button{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:6px 12px;border-radius:8px;text-decoration:none;
+          color:var(--primary-text-color,CanvasText);border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 55%,transparent);
+          background:color-mix(in srgb,var(--primary-text-color,CanvasText) 20%,var(--card-background-color,Canvas))}
+        a.button:hover,button:enabled:hover{background:color-mix(in srgb,var(--primary-text-color,CanvasText) 30%,var(--card-background-color,Canvas))}
+        a.button:focus-visible{outline:2px solid var(--primary-text-color,CanvasText);outline-offset:2px}
+        .pick{border:2px solid color-mix(in srgb,var(--primary-color,Highlight) 60%,var(--primary-text-color,CanvasText));
+          background:color-mix(in srgb,var(--primary-color,Highlight) 40%,var(--card-background-color,Canvas))}
+        /* Disclosures: filled header at rest, stronger on hover, content padded inside the same rounded box. */
+        .day details,#today details,#groups details,#ownRecipe,#edit{border:0;border-radius:10px;margin:8px 0;overflow:hidden;
+          background:color-mix(in srgb,var(--primary-text-color,CanvasText) 7%,var(--card-background-color,Canvas))}
+        .day details>summary,#today details>summary,#groups details>summary,#ownRecipe>summary,#edit>summary{padding:10px 14px;
+          background:color-mix(in srgb,var(--primary-text-color,CanvasText) 16%,var(--card-background-color,Canvas))}
+        .day details>summary:hover,#today details>summary:hover,#groups details>summary:hover,#ownRecipe>summary:hover,#edit>summary:hover{
+          background:color-mix(in srgb,var(--primary-text-color,CanvasText) 26%,var(--card-background-color,Canvas))}
+        .day details>ul,#today details>ul,#groups details>ul{margin:0;padding:8px 14px 10px}
+        .day details>ul,#today details>ul{padding-inline-start:30px}
+        #ownRecipe>:not(summary),#edit>:not(summary){margin-inline:14px}
+        #ownRecipe>:last-child,#edit>:last-child{margin-bottom:14px}
         @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
       </style>
       <header><ha-menu-button id="menu"></ha-menu-button><h1>Monsieur Cuisine</h1></header>
@@ -242,7 +258,7 @@ class McRecipePanel extends HTMLElement {
       <div id="content" data-view="title" hidden><mc-kitchen-view id="kitchen"></mc-kitchen-view><section><h2 class="sr">${this.t("title")}</h2><label id="deviceLabel">${this.t("device")} <select id="device"></select></label>
       <form id="find"><label>${this.t("query")}<input id="query" maxlength="200" type="search"></label><button>${this.t("search")}</button></form>
       <output id="count" aria-live="polite"></output><div id="items"></div><button id="back">${this.t("back")}</button><button id="more">${this.t("more")}</button>
-      <div id="actions" hidden><button id="open">${this.t("open")}</button><a id="web" target="_blank" rel="noopener noreferrer">${this.t("web")} ↗</a><output id="status" aria-live="polite"></output>
+      <div id="actions" hidden><button id="open">${this.t("open")}</button><a id="web" class="button" target="_blank" rel="noopener noreferrer">${this.t("web")} ↗</a><output id="status" aria-live="polite"></output>
       <label><input id="switch" type="checkbox"> ${this.t("switch")}</label></div></section>
       <section id="ownSection"><details id="ownRecipe"><summary>${this.t("own")}</summary><form id="import"><label>${this.t("link")}<input type="url" required id="url"></label><button>${this.t("preview")}</button></form>
       <details id="edit"><summary>${this.t("editRecipe")}</summary><textarea id="json" aria-label="${this.t("editRecipe")}" rows="8" style="box-sizing:border-box;width:100%"></textarea><button id="recheck">${this.t("recheck")}</button></details>
@@ -371,6 +387,12 @@ class McRecipePanel extends HTMLElement {
       if (this.planRequest === request && this.account?.id === account) days.textContent = this.t("planner_unavailable");
     }
   }
+  // HA's own 12/24-hour setting, otherwise the language default, as the time field shows it.
+  clock(hour, minute) {
+    const format = this.ha.locale?.time_format;
+    const options = {hour:"numeric", minute:"2-digit", ...(format === "12" ? {hour12:true} : format === "24" ? {hour12:false} : {})};
+    return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(this.ha.language, options);
+  }
   minutes(total) {
     const hours = Math.floor(total / 60), rest = total % 60;
     return (hours ? hours + " h " : "") + (rest || !hours ? rest + " min" : "").trim();
@@ -405,7 +427,7 @@ class McRecipePanel extends HTMLElement {
         const update = () => {
           const [h, m] = (input.value || ready).split(":").map(Number);
           const at = ((h * 60 + m - Number(recipe.duration)) % 1440 + 1440) % 1440;
-          start.textContent = this.t("startAt") + " " + String(Math.floor(at / 60)).padStart(2, "0") + ":" + String(at % 60).padStart(2, "0");
+          start.textContent = this.t("startAt") + " " + this.clock(Math.floor(at / 60), at % 60);
         };
         input.onchange = () => { try { localStorage.setItem("mc.readyAt", input.value); } catch {} update(); };
         update();
@@ -414,16 +436,17 @@ class McRecipePanel extends HTMLElement {
       body.append(time);
     }
     const links = document.createElement("div");
+    links.className = "links";
     const url = this.recipeUrl(recipe);
     if (url) {
       const link = document.createElement("a");
-      link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer";
+      link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.className = "button";
       link.textContent = this.t("web") + " ↗";
       links.append(link);
     }
     if (recipe.id && this.account.devices.length) {
       const pick = document.createElement("button");
-      pick.type = "button"; pick.textContent = this.t("select");
+      pick.type = "button"; pick.className = "pick"; pick.textContent = this.t("select");
       pick.onclick = async () => { await this.run(() => this.pick(recipe)); this.choose(recipe); };
       links.append(pick);
     }

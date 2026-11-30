@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.12
+
+- Weekly planner uses more width so the day cards stay side by side. "View recipe online" is a filled button next to "Select for the Smart". Ingredient lists, shopping list groups and the "Own recipe" section open from filled headers with a hover state. The start time follows the Home Assistant 12/24-hour setting.
+
 ## 0.9.11
 
 - Recipe panel: one column with a compact kitchen status bar on top, no separate Back button, the tabs navigate. Recipe ids no longer appear on screen. Catalogue copies with the same title and duration are shown once ("2 versions"), titles containing the search words come first, the rest follows under "Similar recipes". Link import and recipe data sit under "Own recipe"; the phone takeover option appears with the selected recipe.
