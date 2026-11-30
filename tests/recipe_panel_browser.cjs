@@ -30,19 +30,21 @@ for (const language of ["en", "de"]) {
       window.ha = {language:lang,user:{id:"user1"}, states:{
         "sensor.cook_one":{state:"running",attributes:{step:3,steps:7,remaining_seconds:65}},
         "sensor.one":{state:"accepted", attributes:{recipe_id:3, title:"Soup",started:1}},
-        "sensor.two":{state:"idle",attributes:{}}},
+        "sensor.two":{state:"idle",attributes:{}},
+        "todo.household":{entity_id:"todo.household",state:"0",attributes:{friendly_name:"Household",supported_features:127}},
+        "todo.monsieur_cuisine_list":{entity_id:"todo.monsieur_cuisine_list",state:"74",attributes:{friendly_name:"MC list",supported_features:0}}},
         callWS:async req => {
           calls.push(req);
           if (req.action === "accounts") return [
-            {id:"A",name:"CY",write:true,devices:[smart("one"),smart("two")]},
+            {id:"A",name:"CY",write:true,list:"todo.monsieur_cuisine_list",devices:[smart("one"),smart("two")]},
             {id:"B",name:"DE",write:true,devices:[smart("two")]}];
           const now = new Date(), today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
           if (req.action === "planner") return [{day:today,title:"Weekly soup",id:5,duration:30,image:"https://fixture.invalid/soup",
             web_url:"https://www.monsieur-cuisine.com/en/recipe/weekly-soup"},{day:today,title:"Second dish",id:6,duration:20}];
           if (req.action === "shopping") return {
-            categories:[{name:"Vegetables",items:[{text:"540 g onions",done:false},{text:"1 tsp oregano, dried",done:false}]},
-              {name:"",items:[{text:"9 tsp salt",done:false},{text:"1 eggs (medium)",done:false},{text:"140 g spring onions",done:true}]}],
-            recipes:[{name:"Classic lángos",items:[{text:"100 g milk",done:false}]},{name:"Weekly soup",items:[{text:"1 eggs (medium)",done:false}]}]};
+            categories:[{name:"Vegetables",items:[{text:"540 g onions",done:false,aisle:"produce",uid:"group:Vegetables:onions:0"},{text:"1 tsp oregano, dried",done:false,aisle:"staples"}]},
+              {name:"",items:[{text:"9 tsp salt",done:false,aisle:"staples"},{text:"1 eggs (medium)",done:false,aisle:"dairy"},{text:"140 g spring onions",done:true,aisle:"produce"}]}],
+            version:"v1", recipes:[{name:"Classic lángos",id:77,items:[{text:"100 g milk",done:false}]},{name:"Weekly soup",items:[{text:"1 eggs (medium)",done:false}]}]};
           if (req.action === "search" && req.query === "lang") return {items:[{id:10,title:"Classic lángos",duration:112,source:"catalog"},
             {id:11,title:"Classic lángos",duration:112,source:"shopping"},{id:12,title:"Mango jam",duration:80,source:"catalog"}],total:3,incomplete:["favorite"]};
           if (req.action === "search" && req.query === "Weekly soup") return {items:[{id:5,title:"Weekly soup",source:"planner",duration:30}],total:1};
@@ -50,6 +52,10 @@ for (const language of ["en", "de"]) {
           if (req.action === "search") return {items:[...(req.account === "A" ? [{id:2,title:"Pumpkin soup",source:"shopping",web_url:"https://www.monsieur-cuisine.com/en/recipe/pumpkin-soup",duration:35}] : []),{id:3,title:req.account === "A" ? "Soup" : "Brot",
             status:"private-publish",image:"https://fixture.invalid/photo"}],total:req.account === "A" ? 2 : 1};
           if (req.action === "preview") return {preview:"Soup: mix", token:"frozen"};
+          if (req.action === "remove_recipe" || req.action === "clear") return {done:true};
+          if (req.type === "call_service" && req.domain === "todo") return {};
+          if (req.type === "call_service" && req.service === "copy_shopping_list")
+            return {response:{added:3, updated:1, unchanged:2, skipped_staples:2, problems:[{kind:"collision", text:"1 onions"}], dry_run:false}};
           if (req.type === "call_service") return new Promise(resolve => {
             window.sent = () => resolve({response:{started:2,status:"awaiting_confirmation"}});
           });
@@ -118,9 +124,35 @@ for (const language of ["en", "de"]) {
       ? [["Obst & Gemüse", true], ["Milchprodukte & Eier", true], ["Vermutlich vorhanden", false], ["Erledigt", false]]
       : [["Fruit & vegetables", true], ["Dairy & eggs", true], ["Probably at home", false], ["Done", false]]);
     assert.match(aisles[2][0], /\(2\)$/);
+    // Copy to a household to-do list: only lists that can take descriptions are offered, the result is reported.
+    assert.deepEqual(await el("copyTarget").locator("option").allTextContents(), ["Household"]);
+    await el("copyStaples").check();
+    await el("copy").click();
+    await page.waitForFunction(() => !panel.busy);
+    const copy = await page.evaluate(() => calls.filter(req => req.service === "copy_shopping_list").at(-1).service_data);
+    assert.deepEqual(copy, {config_entry_id:"A", target:"todo.household", include_staples:true});
+    assert.match(await el("message").textContent(), language === "de" ? /^3 neu · 1 aktualisiert · 2 schon vorhanden · 1 zu prüfen: 1 onions$/ : /^3 added · 1 updated · 2 already there · 1 need checking: 1 onions$/);
+    // Ticking a line writes back through the integration's to-do entity; lines without a uid stay plain.
+    await el("groups").locator("li.tickable input").first().click();
+    await page.waitForFunction(() => !panel.busy);
+    assert.deepEqual(await page.evaluate(() => calls.filter(req => req.domain === "todo").at(-1).service_data),
+      {entity_id:"todo.monsieur_cuisine_list", item:"group:Vegetables:onions:0", status:"completed"});
+    assert.equal(await el("groups").locator("li.tickable").count(), 1);
+    // Clearing needs a second tap and sends nothing on the first.
+    await el("clearList").click();
+    assert.equal(await page.evaluate(() => calls.filter(req => req.action === "clear").length), 0);
+    await el("clearList").click();
+    await page.waitForFunction(() => !panel.busy);
+    assert.equal(await page.evaluate(() => calls.filter(req => req.action === "clear").length), 1);
+    assert.equal(await page.evaluate(() => calls.filter(req => req.action === "clear")[0].version), "v1");
     await el("group").selectOption("recipes");
     await el("groups").getByText("Classic lángos").waitFor();
     assert.equal(at(), "/mc-recipes/shopping");
+    const remove = el("groups").locator("button.remove");
+    assert.equal(await remove.count(), 1);
+    await remove.click(); await remove.click();
+    await page.waitForFunction(() => !panel.busy);
+    assert.deepEqual(await page.evaluate(() => { const r = calls.filter(req => req.action === "remove_recipe").at(-1); return [r.account, r.recipe_item]; }), ["A", 77]);
     await page.locator("[data-page=planner]").click();
     await el("days").getByText(/Weekly soup/).waitFor();
     assert.equal(at(), "/mc-recipes/planner");
@@ -268,7 +300,18 @@ for (const language of ["en", "de"]) {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
       await page.locator("[data-page=title]").click();
     }
-    const sends = await page.evaluate(() => calls.filter(req => req.type === "call_service"));
+    await el("account").selectOption("A");
+    await page.locator("[data-page=shopping]").click();
+    await el("clearList").waitFor();
+    // A first tap is bound to its account: switching accounts disarms it.
+    await el("clearList").click();
+    await el("account").selectOption("B");
+    await el("account").selectOption("A");
+    await page.locator("[data-page=shopping]").click();
+    await el("clearList").click();
+    assert.equal(await page.evaluate(() => calls.filter(req => req.action === "clear").length), 1);
+    assert.match(await el("clearList").textContent(), /confirm|Bestätigen/);
+    const sends = await page.evaluate(() => calls.filter(req => req.type === "call_service" && req.service === "open_recipe_on_smart"));
     assert.deepEqual(sends.map(s => s.service_data), [
       {config_entry_id:"A",device_id:"one",recipe_id:3,connect_if_needed:false}]);
   });

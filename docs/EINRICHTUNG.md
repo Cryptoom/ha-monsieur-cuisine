@@ -62,7 +62,8 @@ Behalte deinen bestehenden Integrationseintrag und wähle **Neu konfigurieren**,
   - Diagnose **Cloud-Verbindung** (verbunden/getrennt).
   - Sensor **Eigene Rezepte** (Anzahl).
 - **Einkaufsliste** als To-do-Liste und **Wochenplaner** als Kalender aus deinem
-  Konto (vorerst nur lesend).
+  Konto. Einträge lassen sich abhaken, freie Einträge löschen; der Wochenplaner
+  ist nur lesend.
 - **Aktion „Rezept an Monsieur Cuisine senden"** (`monsieur_cuisine.send_recipe`):
   wandelt eine Rezept-Webseite (schema.org, z. B. Chefkoch/Mealie) in ein Gerät-Rezept
   mit Maschinenschritten um.

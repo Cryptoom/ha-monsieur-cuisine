@@ -83,8 +83,8 @@ Both are read from the account at a calm interval (every 30 minutes):
 
 - **Shopping list → to-do list.** Two sources in one list: the ingredients of the
   planned recipes and freely added entries. Quantities are taken over as **text**
-  (they may contain fraction glyphs like ½/¼). Read-only for now – checking items
-  off and removing them from Home Assistant will follow (tracked in the issues).
+  (they may contain fraction glyphs like ½/¼). Lines can be ticked off and free
+  items deleted in Home Assistant; the weekly planner stays read-only.
 - **Weekly planner → calendar.** Planned recipes appear as **all-day events** (the
   planner knows only days, no times), with the recipe name as the title and
   link/duration in the description.
@@ -125,8 +125,8 @@ Assistant shows the response in **Recipe request**. On the Cyprus Smart the priv
 - Actual temperature, lid, weight and error code on the MC3.0: **not available
   via the cloud** (checked on the real device, see above) – only locally on the
   device.
-- Checking off the shopping list and creating planner entries: prepared, not yet
-  active.
+- Checking off the shopping list and deleting free items: active through the
+  companion app's routes. Creating planner entries: not yet active.
 
 ### Smart capabilities by region
 

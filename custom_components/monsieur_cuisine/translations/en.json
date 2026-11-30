@@ -218,6 +218,28 @@
           "description": "Required when more than one account is loaded."
         }
       }
+    },
+    "copy_shopping_list": {
+      "name": "Copy shopping list to a to-do list",
+      "description": "Copies the open lines of the Monsieur Cuisine shopping list into another to-do list (for example a Local To-do list). Repeating it adds nothing twice: a changed quantity updates the existing item, items ticked off there stay ticked off.",
+      "fields": {
+        "target": {
+          "name": "Target list",
+          "description": "A to-do list that can store item descriptions, for example Local To-do."
+        },
+        "include_staples": {
+          "name": "Include staples",
+          "description": "Also copy salt, oil, dried herbs and similar items that are usually at home."
+        },
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Needed only with more than one Monsieur Cuisine account."
+        },
+        "dry_run": {
+          "name": "Preview only",
+          "description": "Report what would be added or updated without changing the list."
+        }
+      }
     }
   },
   "options": {
@@ -266,6 +288,27 @@
     },
     "delivery_unknown": {
       "message": "Delivery is uncertain. Check the display on the Smart."
+    },
+    "copy_target_invalid": {
+      "message": "Choose another to-do list as the target."
+    },
+    "copy_target_unsupported": {
+      "message": "This to-do list cannot store item descriptions. Use a Local To-do list."
+    },
+    "shopping_item_unknown": {
+      "message": "This shopping list line changed or cannot be written back. Refresh the list."
+    },
+    "shopping_rename_unsupported": {
+      "message": "Shopping list lines can be ticked off, not renamed."
+    },
+    "shopping_delete_recipe_line": {
+      "message": "A recipe ingredient leaves the list with its recipe: remove the recipe in the Monsieur Cuisine panel (By recipe)."
+    },
+    "shopping_write_failed": {
+      "message": "Monsieur Cuisine did not accept the change. The list was reloaded."
+    },
+    "shopping_list_changed": {
+      "message": "The shopping list changed in the meantime and was reloaded. Check it and tap again."
     },
     "shopping_unavailable": {
       "message": "Shopping list unavailable"

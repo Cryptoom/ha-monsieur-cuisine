@@ -18,6 +18,8 @@ affiliated with Lidl, SilverCrest or Tecpal.
 - Browning instructions with one time and one temperature become a **Roast** step; English recipes keep tablespoons, teaspoons, pinches and punnets as units; imported steps keep the step names of their source.
 - Recipe guides for AI assistants (`skills/monsieur-cuisine-recipes`).
 - Read-only `language_check` panel command that compares account counts across request languages (see HOW-IT-WORKS, issue 4).
+- **Copy the shopping list into a to-do list.** `monsieur_cuisine.copy_shopping_list` (and a control on the panel's shopping view) copies the open lines with their totals into a to-do list that stores descriptions, for example Local To-do. Repeating it adds nothing twice; a line renamed or ticked off in the target list stays that way until its amount changes, then the copied line is updated. `dry_run` reports the plan without writing. Two copies into the same list run one after the other.
+- **Edit the Monsieur Cuisine shopping list from Home Assistant** through the companion app's plain shopping list routes (Android app 1.4.3): ticking a line in the to-do entity or on the panel writes it back, free items can be deleted, and the panel removes a recipe from the list or clears the list after a second tap. Removing and clearing apply only to the account and the list as shown.
 
 ### Changed
 - The sign-in confirmation in Home Assistant follows the language of the Lidl account, also when the browser prefers another language.
@@ -25,6 +27,7 @@ affiliated with Lidl, SilverCrest or Tecpal.
 - Favourites try the route of the manufacturer's favourites page first and the companion app route second; a refusal is logged and retried after ten minutes.
 - When the manufacturer declines a Smart request, the log records its short reason next to the HTTP status and code, without pairing credentials or device identifiers.
 - The panel files are served under a path with the integration version, so browsers load a new panel after an update.
+- The supermarket aisles are assigned by the integration and shared by the panel and the copy. A copy merges same-named lines.
 
 ### Fixed
 - Local calendar dates stay correct at midnight and across daylight-saving transitions.

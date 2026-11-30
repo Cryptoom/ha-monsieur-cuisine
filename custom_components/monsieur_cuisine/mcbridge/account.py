@@ -30,6 +30,9 @@ class ShoppingEntry:
     uid: str | None   # "r:<id>" (Rezept-Zutat) oder "c:<id>" (freier Eintrag)
     summary: str      # Menge + Einheit + Name, Leeres weggelassen
     ticked: bool
+    key: str | None = None  # normalised ingredient name, the identity of a purchase
+    # Rows behind this line for writing back: ("r", list recipe item id, ingredient row id) or ("c", custom item id).
+    refs: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -99,11 +102,14 @@ def shopping_groups(shopping):
     categories = defaultdict(list)
     recipes = []
     rows = []
+    owner = {}
     for entry in shopping.get("shoppingListRecipes") or []:
         recipe = entry.get("recipe") or {}
         ingredients = recipe.get("ingredients") or []
+        for row in ingredients:
+            owner[id(row)] = entry.get("id")
         recipes.append((recipe.get("name") or recipe.get("title") or "", [
-            _single(row, "r") for row in ingredients]))
+            _single(row, "r", entry.get("id")) for row in ingredients]))
         rows.extend(ingredients)
     counts = Counter(_row_uid("r", row.get("id")) for row in rows)
     groups = defaultdict(list)
@@ -125,10 +131,11 @@ def shopping_groups(shopping):
         merged[(category, key if isinstance(key, tuple) or not name else name, ticked)].extend(members)
     groups = merged
     for (category, key, ticked), members in groups.items():
-        item = _single(members[0], "r")
+        item = _single(members[0], "r", owner.get(id(members[0])))
         if len(members) > 1:
+            refs = tuple(ref for row in members for ref in _single(row, "r", owner.get(id(row))).refs)
             item = ShoppingEntry(f"group:{category}:{key}:{int(ticked)}",
-                join_text(_amount_label(members), members[0].get("name")), ticked)
+                join_text(_amount_label(members), members[0].get("name")), ticked, item.key, refs)
         elif counts[item.uid] > 1:
             item = replace(item, uid=None)
         categories[category].append(item)
@@ -141,10 +148,57 @@ def shopping_groups(shopping):
     return list(categories.items()), recipes
 
 
-def _single(row, kind):
-    return ShoppingEntry(_row_uid(kind, row.get("id")),
+def _single(row, kind, owner=None):
+    row_id = row.get("id")
+    if kind == "c":
+        refs = (("c", row_id),) if row_id is not None else ()
+    else:
+        refs = (("r", owner, row_id),) if owner is not None and row_id is not None else ()
+    return ShoppingEntry(_row_uid(kind, row_id),
                          join_text(row.get("amount"), row.get("unit"), row.get("name") or "?"),
-                         _is_ticked(row.get("isTicked")))
+                         _is_ticked(row.get("isTicked")),
+                         " ".join((row.get("name") or "").casefold().split()) or None, refs)
+
+
+# Supermarket aisle of a shopping line. Staples and packaged goods win over the
+# manufacturer's category (tinned tomatoes are not fresh vegetables); then the
+# category, then words in the line. The panel and the list copy share this.
+AISLE_ORDER = ("produce", "meat", "dairy", "bakery", "pantry", "other", "staples")
+_AISLE_WORDS = [(key, re.compile(pattern, re.IGNORECASE)) for key, pattern in (
+    ("staples", r"\b(salt|salz|pepper,? (black|white|ground)|(black|white|ground) pepper|pfeffer|sugar|zucker"
+                r"|(olive|vegetable|sunflower|rapeseed|cooking) oil|öl\b|vinegar|essig|water|wasser|dried|getrocknet"
+                r"|oregano|thyme|thymian|marjoram|majoran|cumin|kreuzkümmel|nutmeg|muskat|cinnamon|zimt|bay lea|lorbeer"
+                r"|paprika powder|paprika, (sweet|hot|smoked)|paprikapulver|edelsüß|curry powder|currypulver|chilli flakes|spice|gewürz)"),
+    ("pantry", r"\b(stock|broth|brühe|tin\b|jar\b|dose\b|canned|coconut milk|kokosmilch|paste|purée|puree|passata|sauce|soße)"),
+    ("meat", r"\b(beef|pork|chicken|poultry|turkey|lamb|bacon|ham|mince|sausage|frankfurter|wiener|goulash|fish|salmon|cod"
+             r"|tuna|prawn|shrimp|rind|schwein|hähnchen|huhn|pute|speck|schinken|hack|wurst|würstchen|gulasch|fisch|lachs)"),
+    ("dairy", r"\b(milk|butter|cream|crème|creme|cheese|gouda|parmesan|mozzarella|feta|yogh?urt|quark|egg|milch|sahne|käse|joghurt|ei\b|eier)"),
+    ("bakery", r"\b(bread|roll|toast|baguette|brot|brötchen)"),
+    ("pantry", r"\b(flour|mehl|yeast|hefe|pasta|noodle|nudel|rice|reis|honey|honig|mustard|senf|lentil|linse|beans|bohnen|nuts|nüsse|grains)"),
+    ("produce", r"\b(onion|zwiebel|garlic|knoblauch|potato|kartoffel|tomato|tomate|carrot|karotte|möhre|pepper|paprika|leek|lauch"
+                r"|celery|sellerie|parsley|petersilie|coriander|koriander|basil|basilikum|lemon|zitrone|lime|limette|mango|pumpkin"
+                r"|kürbis|squash|courgette|zucchini|spinach|spinat|cabbage|kohl|ginger|ingwer|chilli|apple|apfel|banana|banane"
+                r"|berr|beere|mushroom|pilz|lettuce|salat|cucumber|gurke|herb|kräuter|fresh)"),
+)]
+_AISLE_CATEGORIES = [(key, re.compile(pattern, re.IGNORECASE)) for key, pattern in (
+    ("produce", r"potato|vegetable|fruit|herb|kartoffel|gemüse|obst|kräuter"),
+    ("meat", r"beef|pork|poultry|meat|fish|rind|schwein|geflügel|fleisch|fisch"),
+    ("dairy", r"milk|dairy|egg|cheese|milch|käse|\beier?\b"), ("bakery", r"bread|bak|brot"),
+    ("pantry", r"pasta|rice|grain|can|tin|baking|nudel|reis|getreide|vorrat|konserv"), ("staples", r"spice|gewürz"),
+)]
+
+
+def aisle(category: str | None, text: str) -> str:
+    for key, pattern in _AISLE_WORDS[:2]:
+        if pattern.search(text):
+            return key
+    for key, pattern in _AISLE_CATEGORIES:
+        if category and pattern.search(category):
+            return key
+    for key, pattern in _AISLE_WORDS:
+        if pattern.search(text):
+            return key
+    return "other"
 
 
 def shopping_entries(shopping: dict | None) -> list[ShoppingEntry]:

@@ -50,3 +50,22 @@ send_recipe:
       default: false
       selector:
         boolean:
+copy_shopping_list:
+  fields:
+    target:
+      required: true
+      selector:
+        entity:
+          domain: todo
+    include_staples:
+      default: false
+      selector:
+        boolean:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: monsieur_cuisine
+    dry_run:
+      default: false
+      selector:
+        boolean:

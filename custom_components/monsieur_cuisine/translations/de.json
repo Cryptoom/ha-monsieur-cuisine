@@ -218,6 +218,28 @@
           "description": "Bei mehreren geladenen Konten erforderlich."
         }
       }
+    },
+    "copy_shopping_list": {
+      "name": "Einkaufsliste in eine To-do-Liste übernehmen",
+      "description": "Übernimmt die offenen Positionen der Monsieur-Cuisine-Einkaufsliste in eine andere To-do-Liste (zum Beispiel eine lokale To-do-Liste). Eine Wiederholung legt nichts doppelt an: Eine geänderte Menge aktualisiert den vorhandenen Eintrag, dort Abgehaktes bleibt abgehakt.",
+      "fields": {
+        "target": {
+          "name": "Ziel-Liste",
+          "description": "Eine To-do-Liste, die Beschreibungen speichern kann, zum Beispiel Lokale To-do-Liste."
+        },
+        "include_staples": {
+          "name": "Vorrat einbeziehen",
+          "description": "Auch Salz, Öl, getrocknete Kräuter und Ähnliches übernehmen, das meist vorhanden ist."
+        },
+        "config_entry_id": {
+          "name": "Konto",
+          "description": "Nur bei mehreren Monsieur-Cuisine-Konten nötig."
+        },
+        "dry_run": {
+          "name": "Nur Vorschau",
+          "description": "Melden, was hinzukäme oder aktualisiert würde, ohne die Liste zu ändern."
+        }
+      }
     }
   },
   "options": {
@@ -266,6 +288,27 @@
     },
     "delivery_unknown": {
       "message": "Die Zustellung ist ungewiss. Prüfe die Anzeige am Smart."
+    },
+    "copy_target_invalid": {
+      "message": "Bitte eine andere To-do-Liste als Ziel wählen."
+    },
+    "copy_target_unsupported": {
+      "message": "Diese To-do-Liste kann keine Beschreibungen speichern. Bitte eine lokale To-do-Liste nutzen."
+    },
+    "shopping_item_unknown": {
+      "message": "Diese Position hat sich geändert oder kann nicht zurückgeschrieben werden. Bitte die Liste neu laden."
+    },
+    "shopping_rename_unsupported": {
+      "message": "Positionen der Einkaufsliste lassen sich abhaken, aber nicht umbenennen."
+    },
+    "shopping_delete_recipe_line": {
+      "message": "Eine Rezeptzutat verlässt die Liste mit ihrem Rezept: das Rezept im Monsieur-Cuisine-Panel (Nach Rezept) entfernen."
+    },
+    "shopping_write_failed": {
+      "message": "Monsieur Cuisine hat die Änderung nicht angenommen. Die Liste wurde neu geladen."
+    },
+    "shopping_list_changed": {
+      "message": "Die Einkaufsliste hat sich inzwischen geändert und wurde neu geladen. Bitte prüfen und erneut tippen."
     },
     "shopping_unavailable": {
       "message": "Einkaufsliste nicht verfügbar"

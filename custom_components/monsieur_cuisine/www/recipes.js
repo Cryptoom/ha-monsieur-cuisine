@@ -57,34 +57,25 @@ const words = {
   produce: ["Fruit & vegetables", "Obst & Gemüse"], meat: ["Meat & fish", "Fleisch & Fisch"],
   dairy: ["Dairy & eggs", "Milchprodukte & Eier"], bakery: ["Bread & bakery", "Brot & Backwaren"],
   pantry: ["Pantry", "Vorrat"], staples: ["Probably at home", "Vermutlich vorhanden"], done: ["Done", "Erledigt"],
+  copyTo: ["Copy to to-do list", "In To-do-Liste übernehmen"], copyList: ["To-do list", "To-do-Liste"],
+  copyStaples: ["Include items usually at home", "Auch Vorrat übernehmen"],
+  copyNone: ["To copy the list, add a Local To-do list in Home Assistant.", "Zum Übernehmen in Home Assistant eine lokale To-do-Liste anlegen."],
+  added: ["added", "neu"], updated: ["updated", "aktualisiert"], unchangedItems: ["already there", "schon vorhanden"],
+  problems: ["need checking", "zu prüfen"],
+  removeRecipe: ["Remove recipe from list", "Rezept von der Liste nehmen"], clearList: ["Clear shopping list", "Einkaufsliste leeren"],
+  confirmAgain: ["Tap again to confirm", "Zum Bestätigen erneut tippen"],
+  shopping_item_unknown: ["This line changed. The list was refreshed.", "Diese Position hat sich geändert. Die Liste wurde neu geladen."],
   recipe_page_not_public: ["Recipe links must point to a public website, not to an address in the home network.", "Rezeptlinks müssen auf eine öffentliche Website zeigen, nicht auf eine Adresse im Heimnetz."],
   recipe_data_invalid: ["The recipe data could not be read. Check the recipe page or the JSON.", "Die Rezeptdaten konnten nicht gelesen werden. Bitte Rezeptseite oder JSON prüfen."],
   recipe_save_failed: ["Saving did not complete. Check the cover photo and My Recipes before saving again.", "Das Speichern wurde nicht abgeschlossen. Bitte Titelbild und Meine Rezepte prüfen, bevor erneut gespeichert wird."],
+  shopping_list_changed: ["The list changed in the meantime and was reloaded. Check it and tap again.", "Die Liste hat sich inzwischen geändert und wurde neu geladen. Bitte prüfen und erneut tippen."],
+  shopping_write_failed: ["Monsieur Cuisine did not accept the change.", "Monsieur Cuisine hat die Änderung nicht angenommen."],
+  copy_target_invalid: ["Choose another to-do list.", "Bitte eine andere To-do-Liste wählen."],
+  copy_target_unsupported: ["This list cannot store descriptions. Use a Local To-do list.", "Diese Liste kann keine Beschreibungen speichern. Bitte eine lokale To-do-Liste nutzen."],
 };
 
-// Aisle for a shopping line: manufacturer category first, then words in the line (EN and DE).
-const aisleWords = [
-  ["staples", /\b(salt|salz|pepper,? (black|white|ground)|(black|white|ground) pepper|pfeffer|sugar|zucker|(olive|vegetable|sunflower|rapeseed|cooking) oil|öl\b|vinegar|essig|water|wasser|dried|getrocknet|oregano|thyme|thymian|marjoram|majoran|cumin|kreuzkümmel|nutmeg|muskat|cinnamon|zimt|bay lea|lorbeer|paprika powder|paprika, (sweet|hot|smoked)|paprikapulver|edelsüß|curry powder|currypulver|chilli flakes|spice|gewürz)/i],
-  ["pantry", /\b(stock|broth|brühe|tin\b|jar\b|dose\b|canned|coconut milk|kokosmilch|paste|purée|puree|passata|sauce|soße)/i],
-  ["meat", /\b(beef|pork|chicken|poultry|turkey|lamb|bacon|ham|mince|sausage|frankfurter|wiener|goulash|fish|salmon|cod|tuna|prawn|shrimp|rind|schwein|hähnchen|huhn|pute|speck|schinken|hack|wurst|würstchen|gulasch|fisch|lachs)/i],
-  ["dairy", /\b(milk|butter|cream|crème|creme|cheese|gouda|parmesan|mozzarella|feta|yogh?urt|quark|egg|milch|sahne|käse|joghurt|ei\b|eier)/i],
-  ["bakery", /\b(bread|roll|toast|baguette|brot|brötchen)/i],
-  ["pantry", /\b(flour|mehl|yeast|hefe|pasta|noodle|nudel|rice|reis|honey|honig|mustard|senf|lentil|linse|beans|bohnen|nuts|nüsse|grains)/i],
-  ["produce", /\b(onion|zwiebel|garlic|knoblauch|potato|kartoffel|tomato|tomate|carrot|karotte|möhre|pepper|paprika|leek|lauch|celery|sellerie|parsley|petersilie|coriander|koriander|basil|basilikum|lemon|zitrone|lime|limette|mango|pumpkin|kürbis|squash|courgette|zucchini|spinach|spinat|cabbage|kohl|ginger|ingwer|chilli|apple|apfel|banana|banane|berr|beere|mushroom|pilz|lettuce|salat|cucumber|gurke|herb|kräuter|fresh)/i],
-];
-const aisleCategories = [
-  ["produce", /potato|vegetable|fruit|herb|kartoffel|gemüse|obst|kräuter/i], ["meat", /beef|pork|poultry|meat|fish|rind|schwein|geflügel|fleisch|fisch/i],
-  ["dairy", /milk|dairy|egg|cheese|milch|käse|\beier?\b/i], ["bakery", /bread|bak|brot/i],
-  ["pantry", /pasta|rice|grain|can|tin|baking|nudel|reis|getreide|vorrat|konserv/i], ["staples", /spice|gewürz/i],
-];
+// The server assigns each shopping line its aisle (mcbridge/account.py, aisle()).
 const aisleOrder = ["produce", "meat", "dairy", "bakery", "pantry", "other", "staples"];
-function aisle(category, text) {
-  // Staples and packaged goods win over the manufacturer's category (tinned tomatoes are not fresh vegetables).
-  for (const [key, pattern] of aisleWords.slice(0, 2)) if (pattern.test(text)) return key;
-  for (const [key, pattern] of aisleCategories) if (category && pattern.test(category)) return key;
-  for (const [key, pattern] of aisleWords) if (pattern.test(text)) return key;
-  return "other";
-}
 const simplify = text => (text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 class McRecipePanel extends HTMLElement {
@@ -223,6 +214,11 @@ class McRecipePanel extends HTMLElement {
         #ownRecipe>summary{font-size:1.15rem;font-weight:600}
         #groups li::before{content:"•";border:0;inline-size:auto;block-size:auto;border-radius:0}
         #groups li.done::before{content:"✓";background:none}
+        #groups li.tickable::before{content:none}
+        #groups li.tickable label{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;cursor:pointer}
+        #groups li.tickable input{inline-size:22px;block-size:22px;margin:0;flex:none;accent-color:var(--primary-color)}
+        #groups li.tickable input:checked+span{text-decoration:line-through}
+        #groups details>.remove{margin:0 14px 12px}
         @media(min-width:900px){#groups{columns:2 22rem;column-gap:32px}#groups details{break-inside:avoid}}
         #planHead{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 12px;color:color-mix(in srgb,var(--primary-text-color,CanvasText) 85%,transparent)}
         #today:empty{display:none}
@@ -290,6 +286,10 @@ class McRecipePanel extends HTMLElement {
       <label><input id="ai" type="checkbox"> ${this.t("ai")}</label>
       <button id="privateSave" disabled>${this.t("privateSave")}</button></div><button id="save" hidden>${this.t("save")}</button><p id="pending"></p>
       <button id="compare" hidden>${this.t("compare")}</button><button id="reviewed" hidden>${this.t("reviewed")}</button></details></section><section id="shoppingPane"><div id="shopping"><h2 class="sr">${this.t("shopping")}</h2>
+      <div id="copyBox" class="links"><label>${this.t("copyList")} <select id="copyTarget"></select></label>
+      <label><input id="copyStaples" type="checkbox"> ${this.t("copyStaples")}</label><button id="copy" type="button">${this.t("copyTo")}</button></div>
+      <p id="copyNone" hidden>${this.t("copyNone")}</p>
+      <div class="links"><button id="clearList" type="button" hidden>${this.t("clearList")}</button></div>
       <select id="group" aria-label="${this.t("shopping")}"><option value="categories">${this.t("categories")}</option><option value="recipes">${this.t("recipes")}</option></select>
       <div id="groups"></div></div></section><section id="planPane"><h2 class="sr">${this.t("planner")}</h2><p id="planHead"></p><div id="today"></div><div id="days" aria-live="polite"></div></section></div></fieldset><output id="message" aria-live="polite"></output></main>`;
     this.el("menu").hass = this.ha;
@@ -302,6 +302,9 @@ class McRecipePanel extends HTMLElement {
       button.onclick = () => this.go(button.dataset.page);
     });
     this.el("group").onchange = () => this.updateShopping();
+    this.el("copy").onclick = () => this.run(() => this.copyList());
+    this.el("clearList").onclick = () => this.confirmTwice(this.el("clearList"), "clearList", () => this.listAction({action:"clear", version:this.listVersion}));
+    this.el("copyTarget").onchange = () => { try { localStorage.setItem("mc.copyTarget", this.el("copyTarget").value); } catch {} };
     this.el("find").onsubmit = e => { e.preventDefault(); this.run(() => this.search(1)); };
     this.el("back").onclick = () => this.run(() => this.search(this.page - 1));
     this.el("more").onclick = () => this.run(() => this.search(this.page + 1));
@@ -356,7 +359,7 @@ class McRecipePanel extends HTMLElement {
       if (button.dataset.page === page) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     }
-    if (page === "shopping") { this.shoppingSnapshot = null; this.updateShopping(); }
+    if (page === "shopping") { this.shoppingSnapshot = null; this.copyTargets(); this.updateShopping(); }
     else clearTimeout(this.shoppingTimer);
     if (page === "planner") this.loadPlanner();
     scroll.scrollTop = this.positions[page] || 0;
@@ -549,6 +552,9 @@ class McRecipePanel extends HTMLElement {
   async changeAccount() {
     this.account = this.accounts.find(a => a.id === this.el("account").value);
     this.pending = this.selected = this.attempt = null;
+    this.listVersion = undefined;
+    const clear = this.el("clearList");
+    clearTimeout(clear.disarm); delete clear.dataset.armed; clear.textContent = this.t("clearList");
     this.positions = {};
     this.el("views").hidden = !this.account;
     this.el("days").replaceChildren();
@@ -694,6 +700,7 @@ class McRecipePanel extends HTMLElement {
       const data = await this.ws("shopping", {account});
       if (request !== this.shoppingRequest || account !== this.account?.id) return;
       const mode = this.el("group").value;
+      this.listVersion = data.version;
       const snapshot = JSON.stringify([mode, data[mode]]);
       if (snapshot === this.shoppingSnapshot) return;
       this.shoppingSnapshot = snapshot;
@@ -701,11 +708,11 @@ class McRecipePanel extends HTMLElement {
       const previous = new Map(Array.from(groups.children, el => [el.dataset.key, el.open]));
       const focused = this.shadowRoot.activeElement?.closest("#groups details")?.dataset.key;
       // By category: supermarket aisles, staples and bought items folded away at the end.
-      let source = data[mode].map(group => ({name:group.name || this.t("other"), items:group.items, open:true}));
+      let source = data[mode].map(group => ({name:group.name || this.t("other"), id:group.id, items:group.items, open:true}));
       if (mode === "categories") {
         const aisles = new Map(aisleOrder.map(key => [key, []])), done = [];
         for (const group of data[mode]) for (const item of group.items)
-          (item.done ? done : aisles.get(aisle(group.name, item.text))).push(item);
+          (item.done ? done : aisles.get(aisleOrder.includes(item.aisle) ? item.aisle : "other")).push(item);
         source = [...aisleOrder.filter(key => aisles.get(key).length).map(key => (
           {name:this.t(key), items:aisles.get(key), open:key !== "staples"})),
           ...(done.length ? [{name:this.t("done"), items:done, open:false}] : [])];
@@ -725,16 +732,33 @@ class McRecipePanel extends HTMLElement {
         section.append(title);
         const list = document.createElement("ul");
         section.append(list);
+        const writable = this.account.write && this.account.list;
         for (const item of group.items) {
           const row = document.createElement("li");
           row.classList.toggle("done", item.done);
-          const status = document.createElement("small");
-          status.className = "sr";
-          status.textContent = this.t(item.done ? "bought" : "needed") + " · ";
           const label = document.createElement("span");
           label.textContent = item.text;
-          row.append(status, label);
+          if (writable && item.uid) {
+            // Ticking writes back to the manufacturer list through the integration's to-do entity.
+            const box = document.createElement("input"), wrap = document.createElement("label");
+            box.type = "checkbox"; box.checked = item.done;
+            box.onchange = () => this.run(() => this.tick(item.uid, box.checked));
+            row.classList.add("tickable");
+            wrap.append(box, label);
+            row.append(wrap);
+          } else {
+            const status = document.createElement("small");
+            status.className = "sr";
+            status.textContent = this.t(item.done ? "bought" : "needed") + " · ";
+            row.append(status, label);
+          }
           list.append(row);
+        }
+        if (writable && mode === "recipes" && group.id) {
+          const remove = document.createElement("button");
+          remove.type = "button"; remove.className = "remove"; remove.textContent = this.t("removeRecipe");
+          remove.onclick = () => this.confirmTwice(remove, "removeRecipe", () => this.listAction({action:"remove_recipe", recipe_item:group.id}));
+          section.append(remove);
         }
         return section;
       });
@@ -744,12 +768,54 @@ class McRecipePanel extends HTMLElement {
     } catch {
       if (request === this.shoppingRequest && account === this.account?.id) {
         this.shoppingSnapshot = null;
+        this.listVersion = undefined;
         this.el("groups").textContent = this.t("shopping_unavailable");
       }
     } finally {
       if (request === this.shoppingRequest && this.isConnected && this.el("content").dataset.view === "shopping")
         this.shoppingTimer = setTimeout(() => this.updateShopping(), 120000);
     }
+  }
+  async tick(uid, done) {
+    try {
+      await this.call({type:"call_service", domain:"todo", service:"update_item",
+        service_data:{entity_id:this.account.list, item:uid, status:done ? "completed" : "needs_action"}});
+    } finally { this.shoppingSnapshot = null; await this.updateShopping(); }
+  }
+  async listAction(data) {
+    try { await this.ws(data.action, {account:this.account.id, ...data}); }
+    finally { this.shoppingSnapshot = null; await this.updateShopping(); }
+  }
+  // Destructive list actions need a second tap within five seconds; no browser dialog.
+  confirmTwice(button, label, action) {
+    if (button.dataset.armed === this.account?.id) {
+      clearTimeout(button.disarm); delete button.dataset.armed; button.textContent = this.t(label);
+      this.run(action);
+      return;
+    }
+    // Armed for this account only: an account switch disarms it.
+    button.dataset.armed = this.account.id; button.textContent = this.t("confirmAgain");
+    button.disarm = setTimeout(() => { delete button.dataset.armed; button.textContent = this.t(label); }, 5000);
+  }
+  // To-do lists that can take a copy: create, update and descriptions (Local To-do can, our own list cannot).
+  copyTargets() {
+    const lists = Object.entries(this.ha.states).filter(([id, state]) => id.startsWith("todo.") &&
+      ((state.attributes?.supported_features || 0) & 69) === 69).map(([id, state]) => ({...state, entity_id:id}));
+    let remembered = "";
+    try { remembered = localStorage.getItem("mc.copyTarget") || ""; } catch {}
+    const select = this.el("copyTarget");
+    select.replaceChildren(...lists.map(state => new Option(state.attributes.friendly_name || state.entity_id, state.entity_id)));
+    if (lists.some(state => state.entity_id === remembered)) select.value = remembered;
+    this.el("copyBox").hidden = !lists.length;
+    this.el("clearList").hidden = !(this.account.write && this.account.list);
+    this.el("copyNone").hidden = !!lists.length;
+  }
+  async copyList() {
+    const reply = await this.call({type:"call_service", domain:"monsieur_cuisine", service:"copy_shopping_list", return_response:true,
+      service_data:{config_entry_id:this.account.id, target:this.el("copyTarget").value, include_staples:this.el("copyStaples").checked}});
+    const r = reply.response;
+    this.message([r.added + " " + this.t("added"), r.updated + " " + this.t("updated"), r.unchanged + " " + this.t("unchangedItems"),
+      ...(r.problems.length ? [r.problems.length + " " + this.t("problems") + ": " + r.problems.map(p => p.text).join(", ")] : [])].join(" · "));
   }
   device() { return this.account?.devices.find(d => d.id === this.el("device").value); }
   async open() {

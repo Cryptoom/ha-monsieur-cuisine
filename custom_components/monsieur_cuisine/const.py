@@ -44,6 +44,7 @@ LIVE_WATCHDOG = timedelta(minutes=15)
 
 SERVICE_SEND_RECIPE = "send_recipe"
 SERVICE_OPEN_RECIPE = "open_recipe_on_smart"
+SERVICE_COPY_SHOPPING = "copy_shopping_list"
 CONF_SMART_PAIRINGS = "smart_pairings"
 PAIR_PANEL = "mc-smart-pairing"
 PAIR_QR_FIELD = "smart_pairing_qr"

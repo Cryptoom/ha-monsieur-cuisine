@@ -4,6 +4,7 @@ Inoffizielle Integration, keine Verbindung zu Lidl, SilverCrest oder Tecpal.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 
@@ -42,6 +43,7 @@ from .const import (
     LIVE_STALE_AFTER,
     SERVICE_OPEN_RECIPE,
     SERVICE_SEND_RECIPE,
+    SERVICE_COPY_SHOPPING,
 )
 from .migration import CURRENT_VERSION, migrate_data
 from .coordinator import McAccountCoordinator, McCoordinator, McLiveCoordinator
@@ -85,6 +87,74 @@ OPEN_SCHEMA = vol.Schema({
     vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
     vol.Optional(ATTR_CONNECT_IF_NEEDED, default=False): cv.boolean,
 })
+
+
+COPY_SCHEMA = vol.Schema({
+    vol.Required("target"): cv.entity_id,
+    vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+    vol.Optional("include_staples", default=False): cv.boolean,
+    vol.Optional(ATTR_DRY_RUN, default=False): cv.boolean,
+})
+
+AISLE_LABELS = {
+    "en": {"produce": "Fruit & vegetables", "meat": "Meat & fish", "dairy": "Dairy & eggs", "bakery": "Bread & bakery",
+           "pantry": "Pantry", "other": "Other", "staples": "Probably at home"},
+    "de": {"produce": "Obst & Gemüse", "meat": "Fleisch & Fisch", "dairy": "Milchprodukte & Eier", "bakery": "Brot & Backwaren",
+           "pantry": "Vorrat", "other": "Sonstiges", "staples": "Vermutlich vorhanden"},
+}
+
+
+async def _copy_shopping(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Copy the open shopping lines into another to-do list without duplicating them."""
+    from homeassistant.auth.permissions.const import POLICY_READ
+    from homeassistant.components.todo import TodoListEntityFeature
+
+    entry, account = _loaded_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    target = call.data["target"]
+    if call.context.user_id:
+        from .recipe_panel import account_allowed
+        user = await hass.auth.async_get_user(call.context.user_id)
+        if not account_allowed(hass, user, entry.entry_id, POLICY_READ) or (
+                not user.is_admin and not user.permissions.check_entity(target, POLICY_CONTROL)):
+            raise Unauthorized(context=call.context)
+    # The integration's own list cannot create items or store descriptions, so the feature check refuses it.
+    state = hass.states.get(target)
+    if state is None or not target.startswith("todo."):
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="copy_target_invalid")
+    needed = (TodoListEntityFeature.CREATE_TODO_ITEM | TodoListEntityFeature.UPDATE_TODO_ITEM
+              | TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM)
+    if (state.attributes.get("supported_features", 0) & needed) != needed:
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="copy_target_unsupported")
+    # One copy per target list at a time: two parallel runs would both see an item as missing.
+    locks = hass.data.setdefault(f"{DOMAIN}_copy_locks", {})
+    async with locks.setdefault(target, asyncio.Lock()):
+        return await _copy_shopping_locked(hass, call, entry, account, target)
+
+
+async def _copy_shopping_locked(hass, call, entry, account, target) -> ServiceResponse:
+    from .mcbridge.account import shopping_groups
+    from .mcbridge.shopping_copy import plan_copy
+
+    shopping = (account["account"].data or {}).get("shopping")
+    if shopping is None:
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="shopping_unavailable")
+    categories, _ = shopping_groups(shopping)
+    listing = await hass.services.async_call("todo", "get_items", {"entity_id": target},
+                                             blocking=True, return_response=True, context=call.context)
+    existing = (listing or {}).get(target, {}).get("items", [])
+    labels = AISLE_LABELS["de" if (hass.config.language or "").startswith("de") else "en"]
+    plan = plan_copy(entry.entry_id, categories, existing, labels, call.data["include_staples"])
+    if not call.data[ATTR_DRY_RUN]:
+        for item in plan.update:
+            await hass.services.async_call("todo", "update_item", {
+                "entity_id": target, "item": item["uid"], "rename": item["summary"],
+                "description": item["description"], "status": "needs_action"}, blocking=True, context=call.context)
+        for item in plan.add:
+            await hass.services.async_call("todo", "add_item", {
+                "entity_id": target, "item": item["summary"], "description": item["description"]}, blocking=True,
+                context=call.context)
+    return {"added": len(plan.add), "updated": len(plan.update), "unchanged": plan.unchanged,
+            "skipped_staples": plan.skipped_staples, "problems": plan.problems, "dry_run": call.data[ATTR_DRY_RUN]}
 
 
 MAX_RECIPE_LINES = 300
@@ -287,6 +357,13 @@ def _register_services(hass: HomeAssistant) -> None:
             return await _open_recipe(hass, call)
 
         hass.services.async_register(DOMAIN, SERVICE_OPEN_RECIPE, open_recipe, schema=OPEN_SCHEMA,
+                                     supports_response=SupportsResponse.OPTIONAL)
+
+    if not hass.services.has_service(DOMAIN, SERVICE_COPY_SHOPPING):
+        async def copy_shopping(call: ServiceCall) -> ServiceResponse:
+            return await _copy_shopping(hass, call)
+
+        hass.services.async_register(DOMAIN, SERVICE_COPY_SHOPPING, copy_shopping, schema=COPY_SCHEMA,
                                      supports_response=SupportsResponse.OPTIONAL)
 
     if hass.services.has_service(DOMAIN, SERVICE_SEND_RECIPE):

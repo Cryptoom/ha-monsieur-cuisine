@@ -15,7 +15,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import CONF_COMPANION_APP_ID, CONF_REGION, CONF_SMART_PAIRINGS, DOMAIN, LIVE_MODEL, SERVICE_SEND_RECIPE
 
-from .mcbridge.account import search_key, shopping_groups, planner_windows
+from .mcbridge.account import aisle, search_key, shopping_groups, planner_windows
 from .mcbridge.client import McApiError
 
 COMMAND = f"{DOMAIN}/recipes"
@@ -89,6 +89,26 @@ def _summary(recipe, source='own'):
             "status": recipe.get("status")}
 
 
+def _shopping_view(shopping) -> dict:
+    """The shopping list as the panel shows it, with a fingerprint of exactly that view.
+
+    Clearing sends the fingerprint back, so it cannot remove lines the person has not seen."""
+    import hashlib
+    import json
+    categories, recipes = shopping_groups(shopping)
+
+    def serialize(groups, with_aisle):
+        return [{"name": name,
+                 **({} if with_aisle else {"id": next((ref[1] for item in items for ref in item.refs if ref[0] == "r"), None)}),
+                 "items": [{"text": item.summary, "done": item.ticked, "uid": item.uid if with_aisle and item.refs else None,
+                            **({"aisle": aisle(name, item.summary)} if with_aisle else {})}
+                           for item in items]}
+                for name, items in groups]
+    view = {"categories": serialize(categories, True), "recipes": serialize(recipes, False)}
+    view["version"] = hashlib.sha256(json.dumps(view, sort_keys=True).encode()).hexdigest()[:16]
+    return view
+
+
 def _journal(hass, entry_id):
     journals = hass.data.setdefault(f"{DOMAIN}_draft_journals", {})
     if entry_id not in journals:
@@ -99,7 +119,9 @@ def _journal(hass, entry_id):
 
 @websocket_api.websocket_command({
     vol.Required("type"): COMMAND,
-    vol.Required("action"): vol.In(("accounts", "language_check", "shopping", "planner", "search", "preview", "save", "recover")),
+    vol.Required("action"): vol.In(("accounts", "language_check", "shopping", "planner", "search", "preview", "save", "recover",
+                                     "remove_recipe", "clear")),
+    vol.Optional("recipe_item"): int, vol.Optional("version"): str,
     vol.Optional("account"): str, vol.Optional("query", default=""): vol.All(str, vol.Length(max=200)),
     vol.Optional("include_catalog", default=False): bool,
     vol.Optional("page", default=1): vol.All(int, vol.Range(min=1)),
@@ -114,6 +136,7 @@ async def panel_command(hass, connection, msg):
     if action == "accounts":
         accounts = [{"id": entry.entry_id, "name": entry.title, "region": entry.data.get(CONF_REGION),
                      "write": account_allowed(hass, user, entry.entry_id, POLICY_CONTROL),
+                     "list": er.async_get(hass).async_get_entity_id("todo", DOMAIN, f"{entry.entry_id}_shopping_list"),
                      "devices": _devices(hass, user, entry, loaded[entry.entry_id])}
                     for entry in hass.config_entries.async_entries(DOMAIN)
                     if entry.entry_id in loaded and account_allowed(hass, user, entry.entry_id, POLICY_READ)]
@@ -126,6 +149,34 @@ async def panel_command(hass, connection, msg):
             or not account_allowed(hass, user, account, POLICY_READ)):
         raise Unauthorized
     runtime = loaded[account]
+    if action in ("remove_recipe", "clear"):
+        # Writing the manufacturer list needs control of the account's shopping list entity.
+        entity = er.async_get(hass).async_get_entity_id("todo", DOMAIN, f"{account}_shopping_list")
+        if not user.is_admin and not (entity and user.permissions.check_entity(entity, POLICY_CONTROL)):
+            raise Unauthorized
+        client = runtime["client"]
+        # Compare with the list as it is now, not with a cache up to two minutes old.
+        await runtime["account"].async_refresh()
+        current = (runtime["account"].data or {}).get("shopping")
+        if current is None:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="shopping_unavailable")
+        listed = current.get("shoppingListRecipes") or []
+        # Clearing applies only to the list the person saw; a recipe must be on this account's list.
+        if (action == "clear" and msg.get("version") != _shopping_view(current)["version"]) or (
+                action == "remove_recipe" and (msg.get("recipe_item") is None
+                                               or msg["recipe_item"] not in {entry.get("id") for entry in listed})):
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="shopping_list_changed")
+        try:
+            if action == "clear":
+                await client.clear_shopping_list()
+            else:
+                await client.remove_shopping_recipe(msg["recipe_item"])
+        except (McApiError, aiohttp.ClientError, TimeoutError) as err:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="shopping_write_failed") from err
+        finally:
+            await runtime["account"].async_refresh()
+        connection.send_result(msg["id"], {"done": True})
+        return
     lock, journal = _journal(hass, account)
 
     async def send(data):
@@ -179,11 +230,7 @@ async def panel_command(hass, connection, msg):
             raise Unauthorized
         if shopping is None:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="shopping_unavailable")
-        categories, recipes = shopping_groups(shopping)
-        def serialize(groups):
-            return [{"name": name, "items": [{"text": item.summary, "done": item.ticked} for item in items]}
-                    for name, items in groups]
-        result = {"categories": serialize(categories), "recipes": serialize(recipes)}
+        result = _shopping_view(shopping)
     elif action == "search":
         needle = search_key(msg["query"])
         page = msg["page"]

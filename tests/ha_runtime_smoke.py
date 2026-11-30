@@ -46,8 +46,9 @@ class CyprusAccount(IsolatedAsyncioTestCase):
                                  discovery_keys=MappingProxyType({}), subentries_data=[])
 
         self.requests = []
+        self.list_writes = []
         self.shopping = {
-            "shoppingListRecipes": [{"recipe": {"ingredients": [
+            "shoppingListRecipes": [{"id": 41, "recipe": {"ingredients": [
                 {"id": 7, "amount": "½", "unit": "cup", "name": "peas", "isTicked": False}]}}],
             "shoppingListCustomItems": [{"id": 9, "name": "lemons", "amount": 2, "isTicked": True}],
         }
@@ -126,7 +127,29 @@ class CyprusAccount(IsolatedAsyncioTestCase):
                     self.stored_status = self.writes[-1]["status"]
                 # Like the service, keep a new recipe as a draft until it is saved again.
                 data = {"recipe": {**self.writes[-1], "id": 123, "status": self.stored_status}}
+            elif "/shoppingList/" in request.path and request.method in ("PATCH", "DELETE"):
+                # Companion app routes: tick a recipe row or a free item, delete a free item or a recipe.
+                parts = request.path.split("/shoppingList/")[1].split("/")
+                body = await request.json() if request.method == "PATCH" else None
+                self.list_writes.append((request.method, "/".join(parts), body))
+                if parts[0] == "recipes" and request.method == "PATCH":
+                    for entry in self.shopping["shoppingListRecipes"]:
+                        for row in entry["recipe"]["ingredients"]:
+                            if entry.get("id") == int(parts[1]) and row["id"] == int(parts[3]):
+                                row["isTicked"] = body["isTicked"]
+                elif parts[0] == "recipes":
+                    self.shopping["shoppingListRecipes"] = [e for e in self.shopping["shoppingListRecipes"] if e.get("id") != int(parts[1])]
+                elif request.method == "PATCH":
+                    for item in self.shopping["shoppingListCustomItems"]:
+                        if item["id"] == int(parts[1]):
+                            item["isTicked"] = body["isTicked"]
+                else:
+                    self.shopping["shoppingListCustomItems"] = [i for i in self.shopping["shoppingListCustomItems"] if i["id"] != int(parts[1])]
+                data = None
             elif request.path.endswith("/shoppingList"):
+                if request.method == "DELETE":
+                    self.list_writes.append(("DELETE", "all", None))
+                    self.shopping = {"shoppingListRecipes": [], "shoppingListCustomItems": []}
                 data = self.shopping
             elif "/weeklyPlanner/detail/" in request.path:
                 data = self.planner
@@ -549,6 +572,110 @@ class CyprusAccount(IsolatedAsyncioTestCase):
             with self.assertRaises(Unauthorized):
                 await command(self.hass, connection, {"id":4,"action":"search","account":self.entry.entry_id})
             self.assertEqual(len(self.requests), before)
+
+    async def test_shopping_list_ticks_deletes_and_clears_through_the_app_routes(self):
+        from homeassistant.components.todo import TodoItem, TodoItemStatus
+        from custom_components.monsieur_cuisine.todo import McShoppingList
+        account = self.runtime[DATA_ACCOUNT]
+        todo = McShoppingList(account, self.entry.entry_id, client=self.runtime["client"])
+        todo.hass = self.hass
+        peas, lemons = todo.todo_items
+        await todo.async_update_todo_item(TodoItem(uid=peas.uid, summary=peas.summary, status=TodoItemStatus.COMPLETED))
+        # The entity reloads the list itself right after writing.
+        self.assertEqual(self.list_writes[-1], ("PATCH", "recipes/41/ingredients/7", {"isTicked": True}))
+        self.assertEqual(todo.todo_items[0].status, TodoItemStatus.COMPLETED)
+        with self.assertRaises(HomeAssistantError) as renamed:
+            await todo.async_update_todo_item(TodoItem(uid=lemons.uid, summary="limes", status=TodoItemStatus.COMPLETED))
+        self.assertEqual(renamed.exception.translation_key, "shopping_rename_unsupported")
+        with self.assertRaises(HomeAssistantError) as recipe_line:
+            await todo.async_delete_todo_items([todo.todo_items[0].uid])
+        self.assertEqual(recipe_line.exception.translation_key, "shopping_delete_recipe_line")
+        with self.assertRaises(HomeAssistantError) as unknown:
+            await todo.async_update_todo_item(TodoItem(uid="r:404", summary=None, status=TodoItemStatus.COMPLETED))
+        self.assertEqual(unknown.exception.translation_key, "shopping_item_unknown")
+        await todo.async_delete_todo_items([lemons.uid])
+        self.assertEqual(self.list_writes[-1], ("DELETE", "customItems/9", None))
+        # Panel actions: a foreign or missing recipe id and a stale or missing list version write nothing.
+        from inspect import unwrap
+        from custom_components.monsieur_cuisine.recipe_panel import panel_command
+        connection = Mock()
+        connection.user = Mock(is_admin=True, id="panel-user")
+        registry = Mock()
+        registry.async_get_entity_id.return_value = "todo.shopping"
+        self.enterContext(patch("custom_components.monsieur_cuisine.recipe_panel.er.async_get", return_value=registry))
+
+        async def command(action, **values):
+            await unwrap(panel_command)(self.hass, connection, {"id": 1, "account": self.entry.entry_id, "query": "",
+                                                                 "page": 1, "action": action, **values})
+            return connection.send_result.call_args.args[1]
+
+        writes = len(self.list_writes)
+        for values in ({"recipe_item": 999}, {}):
+            with self.assertRaises(HomeAssistantError) as refused:
+                await command("remove_recipe", **values)
+            self.assertEqual(refused.exception.translation_key, "shopping_list_changed")
+        for values in ({"version": "stale"}, {}):
+            with self.assertRaises(HomeAssistantError):
+                await command("clear", **values)
+        self.assertEqual(len(self.list_writes), writes)
+        await command("remove_recipe", recipe_item=41)
+        version = (await command("shopping"))["version"]
+        await command("clear", version=version)
+        self.assertEqual(self.list_writes[-2:], [("DELETE", "recipes/41", None), ("DELETE", "all", None)])
+
+    async def test_copy_shopping_list_to_a_household_todo_without_duplicates(self):
+        from homeassistant.core import SupportsResponse
+        items, calls = [], []
+
+        async def get_items(call):
+            snapshot = [dict(item) for item in items]
+            await asyncio.sleep(0.01)  # let a parallel copy read the same state if nothing serializes them
+            return {"todo.household": {"items": snapshot}}
+
+        async def add_item(call):
+            calls.append(("add", call.data["item"]))
+            items.append({"uid": f"u{len(items)}", "summary": call.data["item"],
+                          "description": call.data["description"], "status": "needs_action"})
+
+        async def update_item(call):
+            calls.append(("update", call.data["item"], call.data["rename"]))
+
+        self.hass.services.async_register("todo", "get_items", get_items, supports_response=SupportsResponse.ONLY)
+        self.hass.services.async_register("todo", "add_item", add_item)
+        self.hass.services.async_register("todo", "update_item", update_item)
+        self.hass.states.async_set("todo.household", "0", {"supported_features": 127})
+        service = self.hass.services.async_call
+        data = {"target": "todo.household"}
+        preview = await service(DOMAIN, "copy_shopping_list", {**data, "dry_run": True}, blocking=True, return_response=True)
+        self.assertEqual((preview["added"], calls), (1, []))
+        # Two copies at the same time (panel and an automation) add the item once.
+        first, twin = await asyncio.gather(*(service(DOMAIN, "copy_shopping_list", data, blocking=True, return_response=True)
+                                             for _ in range(2)))
+        self.assertEqual(sorted([first["added"], twin["added"]]), [0, 1])
+        if not first["added"]:
+            first = twin
+        self.assertEqual(calls, [("add", "½ cup peas")])
+        self.assertIn(f"monsieur-cuisine:{self.entry.entry_id}:peas", items[0]["description"])
+        again = await service(DOMAIN, "copy_shopping_list", data, blocking=True, return_response=True)
+        self.assertEqual((again["added"], again["updated"], again["unchanged"]), (0, 0, 1))
+        account = self.runtime[DATA_ACCOUNT]
+        for recipe in self.shopping["shoppingListRecipes"]:
+            for row in recipe["recipe"]["ingredients"]:
+                if row.get("name") == "peas":
+                    row["amount"] = "1"
+        await account.async_refresh()
+        changed = await service(DOMAIN, "copy_shopping_list", data, blocking=True, return_response=True)
+        self.assertEqual((changed["added"], changed["updated"]), (0, 1))
+        self.assertEqual(calls[-1], ("update", "u0", "1 cup peas"))
+        self.hass.states.async_set("todo.plain", "0", {"supported_features": 1})
+        with self.assertRaises(HomeAssistantError) as refused:
+            await service(DOMAIN, "copy_shopping_list", {"target": "todo.plain"}, blocking=True, return_response=True)
+        self.assertEqual(refused.exception.translation_key, "copy_target_unsupported")
+        # The integration's own list (tick and delete only) is never a copy target.
+        self.hass.states.async_set("todo.own", "0", {"supported_features": 6})
+        with self.assertRaises(HomeAssistantError) as own:
+            await service(DOMAIN, "copy_shopping_list", {"target": "todo.own"}, blocking=True, return_response=True)
+        self.assertEqual(own.exception.translation_key, "copy_target_unsupported")
 
     async def test_recipe_links_reach_only_public_addresses(self):
         from custom_components.monsieur_cuisine.recipe_fetch import check_public
