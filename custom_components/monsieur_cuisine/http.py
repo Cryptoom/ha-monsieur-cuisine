@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hmac
 import json
 import logging
 from html import escape
@@ -170,7 +171,7 @@ class McCallbackView(HomeAssistantView):
             expected_token, language = pending
         else:
             expected_token, language = pending, browser_language
-        if expected_token != token:
+        if not isinstance(expected_token, str) or not hmac.compare_digest(expected_token, token or ""):
             return _page(browser_language, "expired")
         if not code:
             return _page(language, "missing")

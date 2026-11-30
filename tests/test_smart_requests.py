@@ -215,3 +215,16 @@ def test_companion_route_sends_the_app_headers(monkeypatch):
     assert seen == [("api/v2/bookmarks/recipe/details/page/1/size/12", None),
                     ("api/v2/bookmarks/details/page/1/size/12",
                      {"Device-Type": "android", "AppMinorVersion": "10040315"})]
+
+
+def test_a_refused_jwt_refresh_is_the_client_auth_error_that_triggers_reauth(monkeypatch):
+    from mcbridge import auth, client as module
+
+    async def refuse(session, jwt):
+        raise auth.McAuthError("JWT refresh failed: HTTP 401, code 401")
+
+    monkeypatch.setattr(auth, "refresh_jwt", refuse)
+    holder = module.JwtAuth(None, "old-token", "app-id")
+    with pytest.raises(module.McAuthError) as refused:
+        asyncio.run(holder._refresh())
+    assert refused.value.status == 401

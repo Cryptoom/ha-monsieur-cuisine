@@ -157,7 +157,8 @@ async def refresh_jwt(session: aiohttp.ClientSession, jwt: str) -> str:
         body = await resp.json(content_type=None)
     new = body.get("jwt") or (body.get("data") or {}).get("jwt")
     if resp.status != 200 or not new:
-        raise McAuthError(f"JWT-Refresh fehlgeschlagen: {resp.status} {body}")
+        code = body.get("code") if isinstance(body, dict) else None
+        raise McAuthError(f"JWT refresh failed: HTTP {resp.status}, code {code}")
     return new
 
 

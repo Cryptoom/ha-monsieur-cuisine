@@ -119,11 +119,12 @@ class JwtAuth:
             return self.access_token  # type: ignore[return-value]
 
     async def _refresh(self) -> None:
-        from .auth import McAuthError, refresh_jwt
+        from .auth import McAuthError as RefreshError, refresh_jwt
         try:
             new = await refresh_jwt(self._session, self.jwt)
-        except McAuthError as err:
-            raise McAuthError(str(err)) from err
+        except RefreshError as err:
+            # The coordinator turns this client error into a reauthentication request.
+            raise McAuthError(401, None, str(err)) from err
         self.jwt = new
         self.access_token = new
         if self._on_refresh:
