@@ -102,10 +102,10 @@ class CyprusAccount(IsolatedAsyncioTestCase):
                         return web.json_response({"code": 422}, status=400)
                     data = "OK"
             elif request.path == "/api/v2/bookmarks/recipe/details/page/1/size/12":
-                # The service refuses sortBy on this route and accepts the page size of the favourites page.
-                if request.query:
-                    return web.json_response({"code": 10005, "message": '"sortBy" is not allowed'}, status=422)
-                data = {"bookmarks":[{"recipe":{"id":17,"name":"Green soup"}}], "totalPage":1}
+                # As observed on 30 November 2026: the website route fails for this client.
+                return web.json_response({"message": "An unexpected error occurred"}, status=500)
+            elif request.path == "/api/v2/bookmarks/details/page/1/size/12":
+                data = {"recipes":[{"id":17,"name":"Green soup"}], "totalPage":1}
             elif request.path == "/api/v1/recipes/search/page/1/size/30":
                 data = {"recipes":[{"id":17,"source":"member","name":"Green soup"},
                                    {"id":88,"source":"official","name":"Pea soup"}], "totalPage":1}

@@ -12,6 +12,7 @@ Stand der Verifikation (11.10.2026):
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 import uuid
 from typing import Any, Awaitable, Callable
@@ -20,6 +21,8 @@ import aiohttp
 
 from .payload import STATUS_PRIVATE
 from .smart import connect_request, open_recipe_request, pairing_request
+
+_LOGGER = logging.getLogger(__name__)
 
 API_BASE = "https://mc-api.tecpal.com"
 CLIENT_ID = "monsieurcuisineappcompanionclient"
@@ -233,21 +236,31 @@ class McClient:
         cached = getattr(self, "_favorites", None)
         if cached and time.monotonic() - cached[0] < 120:
             return cached[1]
-        rows = []
-        page = 1
-        while True:
-            # The page size of the manufacturer's favourites page. Its sortBy parameters are
-            # refused here (HTTP 422, code 10005, observed on 30 November 2026).
-            data = await self._request("GET", f"api/v2/bookmarks/recipe/details/page/{page}/size/12")
-            batch = data.get("bookmarks") if isinstance(data, dict) else None
-            if not isinstance(batch, list):
-                raise ValueError("Unknown bookmarks format")
-            rows.extend(r.get("recipe", r) for r in batch)
-            if not batch or page >= data.get("totalPage", (data.get("total", len(rows)) + 11) // 12):
-                break
-            page += 1
-        self._favorites = (time.monotonic(), rows)
-        return rows
+        # The route of the manufacturer's favourites page answered this client with HTTP 422 for
+        # its sortBy parameters and HTTP 500 without them (30 November 2026). The companion
+        # app's route follows. The first route that answers is used.
+        failure: Exception = ValueError("Unknown bookmarks format")
+        for route in ("api/v2/bookmarks/recipe/details", "api/v2/bookmarks/details"):
+            rows = []
+            page = 1
+            try:
+                while True:
+                    data = await self._request("GET", f"{route}/page/{page}/size/12")
+                    batch = data.get("bookmarks", data.get("recipes")) if isinstance(data, dict) else None
+                    if not isinstance(batch, list):
+                        raise ValueError("Unknown bookmarks format")
+                    rows.extend(r.get("recipe", r) for r in batch)
+                    if not batch or page >= data.get("totalPage", (data.get("total", len(rows)) + 11) // 12):
+                        break
+                    page += 1
+            except (McApiError, ValueError) as err:
+                reason = f"HTTP {err.status}, code {err.code}, {err.message}" if isinstance(err, McApiError) else str(err)
+                _LOGGER.warning("Favourites route %s is unavailable: %s", route, reason)
+                failure = err
+                continue
+            self._favorites = (time.monotonic(), rows)
+            return rows
+        raise failure
 
     async def get_recipe(self, recipe_id: int) -> dict[str, Any]:
         """Ein Rezept aus dem Katalog samt Schritten.

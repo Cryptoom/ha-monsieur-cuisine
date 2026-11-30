@@ -4,7 +4,7 @@
 
 - A browning instruction with one time and one temperature becomes a **Roast** step, for example “use the browning programme for 3 minutes at 130 °C”. The step uses the form the manufacturer editor stores (up to 14 minutes, up to 130 °C). A conditional or incomplete instruction stays text and the preview says why.
 - English recipes keep tablespoons, teaspoons, pinches and punnets as units, as the manufacturer editor does.
-- Favourites are requested with the page size of the manufacturer's favourites page. If they are unavailable, the Home Assistant log records the reason.
+- Favourites try the route of the manufacturer's favourites page first and the companion app's route second. The Home Assistant log records why a route was unavailable.
 - Recipe panel: the keyboard focus ring, the accent border and the result details keep their contrast in the default light and dark themes.
 - First private save through Home Assistant confirmed on 30 November 2026: one request created recipe 10459674 as private with matching ingredients and steps.
 
