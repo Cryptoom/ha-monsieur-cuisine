@@ -4,7 +4,7 @@ const copy = {
   en: {
     title: "Pair your Monsieur Cuisine Smart",
     help: "On the Smart, open Settings → Connections. Centre the whole QR code in the photo, including its white border, and tap Use Photo.",
-    live: "Scan live", stop: "Stop camera", denied: "Camera unavailable. Take a photo instead.", camera: "Scan a photo", working: "Checking the QR code…",
+    live: "Scan live", stop: "Stop camera", denied: "Camera unavailable. Take a photo instead.", camera: "Scan a photo", working: "Reading the photo…", region: "Searching photo region", pairing: "QR code read. Waiting for the Smart to confirm pairing…", waiting: "Still waiting for the pairing response. Keep this page open.",
     success: "Your Smart is paired with Home Assistant.",
     bad: "No QR code was found in the photo. Move closer and keep the whole white border in view.",
     format: "The QR code was read, but Home Assistant could not recognise its pairing format.",
@@ -18,7 +18,7 @@ const copy = {
   de: {
     title: "Monsieur Cuisine Smart koppeln",
     help: "Öffne am Smart Einstellungen → Verbindungen. Fotografiere den ganzen QR-Code mittig mit seinem weißen Rand und tippe auf Foto verwenden.",
-    live: "Live scannen", stop: "Kamera schließen", denied: "Kamera nicht verfügbar. Verwende die Fotofunktion.", camera: "Foto scannen", working: "QR-Code wird geprüft…",
+    live: "Live scannen", stop: "Kamera schließen", denied: "Kamera nicht verfügbar. Verwende die Fotofunktion.", camera: "Foto scannen", working: "Foto wird gelesen…", region: "Bildbereich wird durchsucht", pairing: "QR-Code gelesen. Warte auf die Bestätigung der Kopplung…", waiting: "Die Kopplungsantwort steht noch aus. Lass diese Seite offen.",
     success: "Dein Smart ist mit Home Assistant gekoppelt.",
     bad: "Im Foto wurde kein QR-Code erkannt. Gehe näher heran und lass den ganzen weißen Rand im Bild.",
     format: "Der QR-Code wurde gelesen. Home Assistant konnte sein Kopplungsformat nicht erkennen.",
@@ -43,7 +43,7 @@ function formatHint(value, text) {
   }
 }
 
-async function readCode(file) {
+async function readCode(file, progress) {
   const url = URL.createObjectURL(file);
   const canvas = document.createElement("canvas");
   try {
@@ -79,7 +79,9 @@ async function readCode(file) {
     };
     const tiles = origins(width).flatMap(x => origins(height).map(y => [x, y]));
     const distance = ([x, y]) => Math.hypot(x + side / 2 - width / 2, y + side / 2 - height / 2);
-    for (const [x, y] of tiles.sort((a, b) => distance(a) - distance(b))) {
+    tiles.sort((a, b) => distance(a) - distance(b));
+    for (const [i, [x, y]] of tiles.entries()) {
+      progress(i + 1, tiles.length);
       await new Promise(resolve => setTimeout(resolve, 0));
       const code = decode(x, y, side, side, side);
       if (code) return code;
@@ -238,10 +240,15 @@ class SmartPairingPanel extends HTMLElement {
     this.live.disabled = this.button.disabled = this.submit.disabled = true;
     this.message.textContent = this.text.working;
     let sent = false;
+    let reminder;
     try {
-      const code = typeof source === "string" ? source : await readCode(source);
+      const code = typeof source === "string" ? source : await readCode(source, (i, total) => {
+        this.message.textContent = this.text.region + " " + i + "/" + total + "…";
+      });
       if (!code) throw new Error("Unreadable QR code");
       sent = true;
+      this.message.textContent = this.text.pairing;
+      reminder = setTimeout(() => { this.message.textContent = this.text.waiting; }, 15000);
       const result = await this._hass.callApi("POST", this.resource, { smart_pairing_qr: code });
       if (result.type === "create_entry") {
         this.message.textContent = this.text.success;
@@ -252,6 +259,8 @@ class SmartPairingPanel extends HTMLElement {
         error === "pair_rejected" ? this.text.rejected : this.text.uncertain;
     } catch {
       this.message.textContent = sent ? this.text.uncertain : this.text.bad;
+    } finally {
+      clearTimeout(reminder);
     }
     this.live.disabled = this.button.disabled = this.submit.disabled = false;
   }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.9
+
+- Show photo scanning progress separately from the pending Smart pairing response.
+
 ## 0.9.8
 
 - Pairing photos are searched in overlapping full-detail regions. Compatible secure browsers can scan directly from the rear camera.
