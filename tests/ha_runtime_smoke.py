@@ -572,7 +572,7 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         todo.hass = self.hass
         peas, lemons = todo.todo_items
         await todo.async_update_todo_item(TodoItem(uid=peas.uid, summary=peas.summary, status=TodoItemStatus.COMPLETED))
-        await account.async_refresh()
+        # The entity reloads the list itself right after writing.
         self.assertEqual(self.list_writes[-1], ("PATCH", "recipes/41/ingredients/7", {"isTicked": True}))
         self.assertEqual(todo.todo_items[0].status, TodoItemStatus.COMPLETED)
         with self.assertRaises(HomeAssistantError) as renamed:
@@ -581,11 +581,37 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         with self.assertRaises(HomeAssistantError) as recipe_line:
             await todo.async_delete_todo_items([todo.todo_items[0].uid])
         self.assertEqual(recipe_line.exception.translation_key, "shopping_delete_recipe_line")
+        with self.assertRaises(HomeAssistantError) as unknown:
+            await todo.async_update_todo_item(TodoItem(uid="r:404", summary=None, status=TodoItemStatus.COMPLETED))
+        self.assertEqual(unknown.exception.translation_key, "shopping_item_unknown")
         await todo.async_delete_todo_items([lemons.uid])
         self.assertEqual(self.list_writes[-1], ("DELETE", "customItems/9", None))
-        client = self.runtime["client"]
-        await client.remove_shopping_recipe(41)
-        await client.clear_shopping_list()
+        # Panel actions: a foreign or missing recipe id and a stale or missing list version write nothing.
+        from inspect import unwrap
+        from custom_components.monsieur_cuisine.recipe_panel import panel_command
+        connection = Mock()
+        connection.user = Mock(is_admin=True, id="panel-user")
+        registry = Mock()
+        registry.async_get_entity_id.return_value = "todo.shopping"
+        self.enterContext(patch("custom_components.monsieur_cuisine.recipe_panel.er.async_get", return_value=registry))
+
+        async def command(action, **values):
+            await unwrap(panel_command)(self.hass, connection, {"id": 1, "account": self.entry.entry_id, "query": "",
+                                                                 "page": 1, "action": action, **values})
+            return connection.send_result.call_args.args[1]
+
+        writes = len(self.list_writes)
+        for values in ({"recipe_item": 999}, {}):
+            with self.assertRaises(HomeAssistantError) as refused:
+                await command("remove_recipe", **values)
+            self.assertEqual(refused.exception.translation_key, "shopping_list_changed")
+        for values in ({"version": "stale"}, {}):
+            with self.assertRaises(HomeAssistantError):
+                await command("clear", **values)
+        self.assertEqual(len(self.list_writes), writes)
+        await command("remove_recipe", recipe_item=41)
+        version = (await command("shopping"))["version"]
+        await command("clear", version=version)
         self.assertEqual(self.list_writes[-2:], [("DELETE", "recipes/41", None), ("DELETE", "all", None)])
 
     async def test_copy_shopping_list_to_a_household_todo_without_duplicates(self):
@@ -630,6 +656,11 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         with self.assertRaises(HomeAssistantError) as refused:
             await service(DOMAIN, "copy_shopping_list", {"target": "todo.plain"}, blocking=True, return_response=True)
         self.assertEqual(refused.exception.translation_key, "copy_target_unsupported")
+        # The integration's own list (tick and delete only) is never a copy target.
+        self.hass.states.async_set("todo.own", "0", {"supported_features": 6})
+        with self.assertRaises(HomeAssistantError) as own:
+            await service(DOMAIN, "copy_shopping_list", {"target": "todo.own"}, blocking=True, return_response=True)
+        self.assertEqual(own.exception.translation_key, "copy_target_unsupported")
 
     async def test_service_preview_write_and_explicit_account(self):
         service = self.hass.services.async_call

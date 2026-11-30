@@ -303,6 +303,12 @@
     },
     "shopping_delete_recipe_line": {
       "message": "Eine Rezeptzutat verlässt die Liste mit ihrem Rezept: das Rezept im Monsieur-Cuisine-Panel (Nach Rezept) entfernen."
+    },
+    "shopping_write_failed": {
+      "message": "Monsieur Cuisine hat die Änderung nicht angenommen. Die Liste wurde neu geladen."
+    },
+    "shopping_list_changed": {
+      "message": "Die Einkaufsliste hat sich inzwischen geändert und wurde neu geladen. Bitte prüfen und erneut tippen."
     }
   }
 }

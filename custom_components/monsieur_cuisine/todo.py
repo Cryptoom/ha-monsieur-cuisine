@@ -23,6 +23,9 @@ from .const import DATA_ACCOUNT, DOMAIN
 from .coordinator import McAccountCoordinator
 from .entity import main_device_id
 from .mcbridge.account import shopping_entries
+from .mcbridge.client import McApiError
+
+import aiohttp
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEntitiesCallback) -> None:
@@ -77,18 +80,21 @@ class McShoppingList(CoordinatorEntity[McAccountCoordinator], TodoListEntity):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="shopping_rename_unsupported")
         ticked = item.status == TodoItemStatus.COMPLETED
         if ticked != entry.ticked:
-            for ref in entry.refs:
-                if ref[0] == "c":
-                    await self._client.tick_custom_item(ref[1], ticked)
-                else:
-                    await self._client.tick_shopping_row(ref[1], ref[2], ticked)
-        await self.coordinator.async_request_refresh()
+            await self._write([(self._client.tick_custom_item, ref[1], ticked) if ref[0] == "c"
+                               else (self._client.tick_shopping_row, ref[1], ref[2], ticked) for ref in entry.refs])
 
     async def async_delete_todo_items(self, uids: list[str]) -> None:
         entries = [self._entry(uid) for uid in uids]
         if any(ref[0] != "c" for entry in entries for ref in entry.refs):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="shopping_delete_recipe_line")
-        for entry in entries:
-            for ref in entry.refs:
-                await self._client.delete_custom_item(ref[1])
-        await self.coordinator.async_request_refresh()
+        await self._write([(self._client.delete_custom_item, ref[1]) for entry in entries for ref in entry.refs])
+
+    async def _write(self, calls) -> None:
+        # Refresh right away (not debounced) so a quick second tick sees the new state.
+        try:
+            for call, *args in calls:
+                await call(*args)
+        except (McApiError, aiohttp.ClientError, TimeoutError) as err:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="shopping_write_failed") from err
+        finally:
+            await self.coordinator.async_refresh()

@@ -65,6 +65,7 @@ const words = {
   removeRecipe: ["Remove recipe from list", "Rezept von der Liste nehmen"], clearList: ["Clear shopping list", "Einkaufsliste leeren"],
   confirmAgain: ["Tap again to confirm", "Zum Bestätigen erneut tippen"],
   shopping_item_unknown: ["This line changed. The list was refreshed.", "Diese Position hat sich geändert. Die Liste wurde neu geladen."],
+  shopping_list_changed: ["The list changed in the meantime and was reloaded. Check it and tap again.", "Die Liste hat sich inzwischen geändert und wurde neu geladen. Bitte prüfen und erneut tippen."],
   shopping_write_failed: ["Monsieur Cuisine did not accept the change.", "Monsieur Cuisine hat die Änderung nicht angenommen."],
   copy_target_invalid: ["Choose another to-do list.", "Bitte eine andere To-do-Liste wählen."],
   copy_target_unsupported: ["This list cannot store descriptions. Use a Local To-do list.", "Diese Liste kann keine Beschreibungen speichern. Bitte eine lokale To-do-Liste nutzen."],
@@ -293,7 +294,7 @@ class McRecipePanel extends HTMLElement {
     });
     this.el("group").onchange = () => this.updateShopping();
     this.el("copy").onclick = () => this.run(() => this.copyList());
-    this.el("clearList").onclick = () => this.confirmTwice(this.el("clearList"), "clearList", () => this.listAction({action:"clear"}));
+    this.el("clearList").onclick = () => this.confirmTwice(this.el("clearList"), "clearList", () => this.listAction({action:"clear", version:this.listVersion}));
     this.el("copyTarget").onchange = () => { try { localStorage.setItem("mc.copyTarget", this.el("copyTarget").value); } catch {} };
     this.el("find").onsubmit = e => { e.preventDefault(); this.run(() => this.search(1)); };
     this.el("back").onclick = () => this.run(() => this.search(this.page - 1));
@@ -524,6 +525,9 @@ class McRecipePanel extends HTMLElement {
   async changeAccount() {
     this.account = this.accounts.find(a => a.id === this.el("account").value);
     this.pending = this.selected = this.attempt = null;
+    this.listVersion = undefined;
+    const clear = this.el("clearList");
+    clearTimeout(clear.disarm); delete clear.dataset.armed; clear.textContent = this.t("clearList");
     this.positions = {};
     this.el("views").hidden = !this.account;
     this.el("days").replaceChildren();
@@ -669,6 +673,7 @@ class McRecipePanel extends HTMLElement {
       const data = await this.ws("shopping", {account});
       if (request !== this.shoppingRequest || account !== this.account?.id) return;
       const mode = this.el("group").value;
+      this.listVersion = data.version;
       const snapshot = JSON.stringify([mode, data[mode]]);
       if (snapshot === this.shoppingSnapshot) return;
       this.shoppingSnapshot = snapshot;
@@ -736,6 +741,7 @@ class McRecipePanel extends HTMLElement {
     } catch {
       if (request === this.shoppingRequest && account === this.account?.id) {
         this.shoppingSnapshot = null;
+        this.listVersion = undefined;
         this.el("groups").textContent = this.t("shopping_unavailable");
       }
     } finally {
@@ -755,12 +761,13 @@ class McRecipePanel extends HTMLElement {
   }
   // Destructive list actions need a second tap within five seconds; no browser dialog.
   confirmTwice(button, label, action) {
-    if (button.dataset.armed) {
+    if (button.dataset.armed === this.account?.id) {
       clearTimeout(button.disarm); delete button.dataset.armed; button.textContent = this.t(label);
       this.run(action);
       return;
     }
-    button.dataset.armed = "1"; button.textContent = this.t("confirmAgain");
+    // Armed for this account only: an account switch disarms it.
+    button.dataset.armed = this.account.id; button.textContent = this.t("confirmAgain");
     button.disarm = setTimeout(() => { delete button.dataset.armed; button.textContent = this.t(label); }, 5000);
   }
   // To-do lists that can take a copy: create, update and descriptions (Local To-do can, our own list cannot).

@@ -303,6 +303,12 @@
     },
     "shopping_delete_recipe_line": {
       "message": "A recipe ingredient leaves the list with its recipe: remove the recipe in the Monsieur Cuisine panel (By recipe)."
+    },
+    "shopping_write_failed": {
+      "message": "Monsieur Cuisine did not accept the change. The list was reloaded."
+    },
+    "shopping_list_changed": {
+      "message": "The shopping list changed in the meantime and was reloaded. Check it and tap again."
     }
   }
 }

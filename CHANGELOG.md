@@ -2,7 +2,7 @@
 
 ## 0.9.19
 
-- The Monsieur Cuisine shopping list can be edited from Home Assistant through the companion app's routes (Android app 1.4.3): ticking a line in the to-do list or on the panel's shopping tab writes it back (a summed line ticks all its rows), free items can be deleted, a recipe can be removed from the list in the **By recipe** view, and **Clear shopping list** empties it. Removing and clearing need a second tap. A single recipe ingredient cannot be deleted on its own, as in the app; Home Assistant says so.
+- The Monsieur Cuisine shopping list can be edited from Home Assistant through the companion app's routes (Android app 1.4.3): ticking a line in the to-do list or on the panel's shopping tab writes it back (a summed line ticks all its rows), free items can be deleted, a recipe can be removed from the list in the **By recipe** view, and **Clear shopping list** empties it. Removing and clearing need a second tap. A single recipe ingredient cannot be deleted on its own, as in the app; Home Assistant says so, and "Clear completed" in the to-do card therefore works only when all ticked lines are free items. Clearing applies only to the list as shown; a newer list is reloaded instead.
 
 ## 0.9.18
 

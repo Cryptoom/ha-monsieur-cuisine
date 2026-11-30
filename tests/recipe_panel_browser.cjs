@@ -44,7 +44,7 @@ for (const language of ["en", "de"]) {
           if (req.action === "shopping") return {
             categories:[{name:"Vegetables",items:[{text:"540 g onions",done:false,aisle:"produce",uid:"group:Vegetables:onions:0"},{text:"1 tsp oregano, dried",done:false,aisle:"staples"}]},
               {name:"",items:[{text:"9 tsp salt",done:false,aisle:"staples"},{text:"1 eggs (medium)",done:false,aisle:"dairy"},{text:"140 g spring onions",done:true,aisle:"produce"}]}],
-            recipes:[{name:"Classic lángos",id:77,items:[{text:"100 g milk",done:false}]},{name:"Weekly soup",items:[{text:"1 eggs (medium)",done:false}]}]};
+            version:"v1", recipes:[{name:"Classic lángos",id:77,items:[{text:"100 g milk",done:false}]},{name:"Weekly soup",items:[{text:"1 eggs (medium)",done:false}]}]};
           if (req.action === "search" && req.query === "lang") return {items:[{id:10,title:"Classic lángos",duration:112,source:"catalog"},
             {id:11,title:"Classic lángos",duration:112,source:"shopping"},{id:12,title:"Mango jam",duration:80,source:"catalog"}],total:3,incomplete:["favorite"]};
           if (req.action === "search" && req.query === "Weekly soup") return {items:[{id:5,title:"Weekly soup",source:"planner",duration:30}],total:1};
@@ -144,6 +144,7 @@ for (const language of ["en", "de"]) {
     await el("clearList").click();
     await page.waitForFunction(() => !panel.busy);
     assert.equal(await page.evaluate(() => calls.filter(req => req.action === "clear").length), 1);
+    assert.equal(await page.evaluate(() => calls.filter(req => req.action === "clear")[0].version), "v1");
     await el("group").selectOption("recipes");
     await el("groups").getByText("Classic lángos").waitFor();
     assert.equal(at(), "/mc-recipes/shopping");
@@ -296,6 +297,17 @@ for (const language of ["en", "de"]) {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
       await page.locator("[data-page=title]").click();
     }
+    await el("account").selectOption("A");
+    await page.locator("[data-page=shopping]").click();
+    await el("clearList").waitFor();
+    // A first tap is bound to its account: switching accounts disarms it.
+    await el("clearList").click();
+    await el("account").selectOption("B");
+    await el("account").selectOption("A");
+    await page.locator("[data-page=shopping]").click();
+    await el("clearList").click();
+    assert.equal(await page.evaluate(() => calls.filter(req => req.action === "clear").length), 1);
+    assert.match(await el("clearList").textContent(), /confirm|Bestätigen/);
     const sends = await page.evaluate(() => calls.filter(req => req.type === "call_service" && req.service === "open_recipe_on_smart"));
     assert.deepEqual(sends.map(s => s.service_data), [
       {config_entry_id:"A",device_id:"one",recipe_id:3,connect_if_needed:false}]);

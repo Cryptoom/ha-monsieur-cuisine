@@ -118,7 +118,7 @@ async def _copy_shopping(hass: HomeAssistant, call: ServiceCall) -> ServiceRespo
         if not account_allowed(hass, user, entry.entry_id, POLICY_READ) or (
                 not user.is_admin and not user.permissions.check_entity(target, POLICY_CONTROL)):
             raise Unauthorized(context=call.context)
-    # The integration's own list is read-only, so the feature check below also refuses it as a target.
+    # The integration's own list cannot create items or store descriptions, so the feature check refuses it.
     state = hass.states.get(target)
     if state is None or not target.startswith("todo."):
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="copy_target_invalid")
