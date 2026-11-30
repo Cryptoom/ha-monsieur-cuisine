@@ -99,6 +99,7 @@ class McRecipePanel extends HTMLElement {
       this.busy = false;
       this.accounts = [];
       this.account = this.attempt = this.selected = null;
+      this.favoritesNoted = new Set();
       this.build();
       this.run(async () => {
         this.accounts = await this.ws("accounts");
@@ -212,6 +213,9 @@ class McRecipePanel extends HTMLElement {
         /* Manufacturer pictures are 1560 x 945; every picture keeps that ratio instead of a fixed height. */
         img{width:88px;height:auto;aspect-ratio:1560/945}
         #items .similar{margin:10px 0 2px;font-weight:600}
+        /* Result rows: lighter fill than action buttons so a list does not read as a stack of grey blocks in the light theme. */
+        #items button{background:color-mix(in srgb,var(--primary-text-color,CanvasText) 9%,var(--card-background-color,Canvas))}
+        #items button:not([aria-pressed=true]):enabled:hover{background:color-mix(in srgb,var(--primary-text-color,CanvasText) 18%,var(--card-background-color,Canvas))}
         #ownRecipe>summary{font-size:1.15rem;font-weight:600}
         #groups li::before{content:"•";border:0;inline-size:auto;block-size:auto;border-radius:0}
         #groups li.done::before{content:"✓";background:none}
@@ -223,14 +227,16 @@ class McRecipePanel extends HTMLElement {
         #today img{width:100%;height:auto;aspect-ratio:1560/945}
         #today h3{font-size:1.3rem;margin:4px 0} #today .time{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
         #today input[type=time]{width:auto;min-height:44px}
-        @media(min-width:700px){#today{grid-template-columns:minmax(0,26rem) minmax(0,1fr);align-items:center}}
+        @media(min-width:700px){#today{grid-template-columns:minmax(0,26rem) minmax(0,1fr);align-items:start}}
         main:has(#content[data-view="planner"]){max-width:min(100%,112rem)}
-        #days{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(11.5rem,1fr))}
+        #days{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr))}
+        .day .links>*{flex:1 1 100%;justify-content:center;text-align:center}
         .day{padding:10px;border-radius:10px;border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 35%,transparent);display:flex;flex-direction:column;gap:6px}
         .day.today{border:2px solid color-mix(in srgb,var(--primary-color,Highlight) 60%,var(--primary-text-color,CanvasText))}
         .day.past{opacity:.6} .day.empty{border-style:dashed}
         .day img{width:100%;height:auto;aspect-ratio:1560/945}
         .day span,.day small,#today small{display:block}
+        #today small{font-size:15px}
         .day small{color:color-mix(in srgb,var(--primary-text-color,CanvasText) 80%,transparent);font-size:15px}
         .links{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
         .links>*{margin:0}
@@ -238,6 +244,10 @@ class McRecipePanel extends HTMLElement {
           color:var(--primary-text-color,CanvasText);border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 55%,transparent);
           background:color-mix(in srgb,var(--primary-text-color,CanvasText) 20%,var(--card-background-color,Canvas))}
         a.button:hover,button:enabled:hover{background:color-mix(in srgb,var(--primary-text-color,CanvasText) 30%,var(--card-background-color,Canvas))}
+        #open:enabled:hover,#save:enabled:hover,#privateSave:enabled:hover,.pick:enabled:hover{
+          background:color-mix(in srgb,var(--primary-color,Highlight) 50%,var(--card-background-color,Canvas))}
+        #photoTools:has(#privateSave:enabled)~#save:enabled:hover{
+          background:color-mix(in srgb,var(--primary-text-color,CanvasText) 30%,var(--card-background-color,Canvas))}
         a.button:focus-visible{outline:2px solid var(--primary-text-color,CanvasText);outline-offset:2px}
         .pick{border:2px solid color-mix(in srgb,var(--primary-color,Highlight) 60%,var(--primary-text-color,CanvasText));
           background:color-mix(in srgb,var(--primary-color,Highlight) 40%,var(--card-background-color,Canvas))}
@@ -379,8 +389,8 @@ class McRecipePanel extends HTMLElement {
           none.textContent = this.t("nothing");
           card.append(none);
         }
-        // Today's picture already stands large above the week.
-        for (const recipe of entries) card.append(...this.dish(recipe, ingredients, false).filter(part => day !== today || part.tagName !== "IMG"));
+        // Today's dish stands large above the week; its day card keeps only title and time.
+        entries.forEach((recipe, i) => card.append(...this.dish(recipe, ingredients, false, day === today && i === 0)));
         days.append(card);
       }
       const tonight = planned.get(today)?.[0];
@@ -389,20 +399,19 @@ class McRecipePanel extends HTMLElement {
       if (this.planRequest === request && this.account?.id === account) days.textContent = this.t("planner_unavailable");
     }
   }
-  // HA's own 12/24-hour setting, otherwise the language default, as the time field shows it.
+  // The browser formats the time field itself, so the start time uses the browser's clock format too
+  // (the date beside it follows the HA language; HA's 12/24-hour setting cannot reach the native field).
   clock(hour, minute) {
-    const format = this.ha.locale?.time_format;
-    const options = {hour:"numeric", minute:"2-digit", ...(format === "12" ? {hour12:true} : format === "24" ? {hour12:false} : {})};
-    return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(this.ha.language, options);
+    return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(undefined, {hour:"numeric", minute:"2-digit"});
   }
   minutes(total) {
     const hours = Math.floor(total / 60), rest = total % 60;
     return (hours ? hours + " h " : "") + (rest || !hours ? rest + " min" : "").trim();
   }
   // One planned dish: picture, title, time, links and its ingredients from the shopping list.
-  dish(recipe, ingredients, large) {
+  dish(recipe, ingredients, large, compact = false) {
     const parts = [];
-    if (recipe.image?.startsWith("https://")) {
+    if (!compact && recipe.image?.startsWith("https://")) {
       const img = document.createElement("img");
       img.loading = "lazy"; img.alt = ""; img.referrerPolicy = "no-referrer"; img.src = recipe.image;
       parts.push(img);
@@ -452,8 +461,8 @@ class McRecipePanel extends HTMLElement {
       pick.onclick = async () => { await this.run(() => this.pick(recipe)); this.choose(recipe); };
       links.append(pick);
     }
-    if (links.childElementCount) body.append(links);
-    const items = ingredients.get(simplify(recipe.title));
+    if (links.childElementCount && !compact) body.append(links);
+    const items = compact ? null : ingredients.get(simplify(recipe.title));
     if (items?.length) {
       const box = document.createElement("details"), summary = document.createElement("summary"), list = document.createElement("ul");
       summary.textContent = this.t("ingredients") + " (" + items.filter(item => !item.done).length + "/" + items.length + ")";
@@ -571,8 +580,10 @@ class McRecipePanel extends HTMLElement {
       } catch {}
       ordered = [...planned, ...ordered];
     }
-    const notes = (result.incomplete || []).map(source => source === "favorite"
+    // A refused favourites list is a lasting state: say it once per account, not on every search.
+    const notes = (result.incomplete || []).filter(source => source !== "favorite" || !this.favoritesNoted.has(this.account.id)).map(source => source === "favorite"
       ? this.t("favoritesFailed") : this.t("missing") + ": " + this.t(source));
+    if (result.incomplete?.includes("favorite")) this.favoritesNoted.add(this.account.id);
     this.el("count").textContent = [...(terms.length ? [this.t("found") + ": " + ordered.length] : []), ...notes].join(" · ");
     if (!ordered.length) items.textContent = this.t("empty");
     this.pending = result.pending;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.16
+
+- Checked in Safari and Chrome, dark and light theme, at 390, 768 and 1280 px. Fixed: the "Today" label and the idle kitchen status were below 15 px (Home Assistant's root font is 14 px, so rem values shrink); main actions (Open on Smart, Save, Select for the Smart) now change colour on hover and keep their accent; day-card buttons use the full card width instead of wrapping; the start time uses the same clock format as the time field beside it; today's picture stays at the top next to a long ingredient list.
+- Today's dish appears in full only in the large card; its day card keeps title and time (further dishes of the day stay complete). The note about refused favourites appears once per account. Result rows have a lighter fill, which reads better in the light theme.
+
 ## 0.9.15
 
 - Recipe pictures keep the manufacturer's 1560 × 945 ratio everywhere (search results, today's dish, day cards) instead of being cut to a fixed height; today's picture is at most 26rem wide.

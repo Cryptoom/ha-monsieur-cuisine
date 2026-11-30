@@ -8,7 +8,7 @@ for (const language of ["en", "de"]) {
   test("recipe panel account, device and generation binding: " + language, async t => {
     const browser = await chromium.launch({executablePath:process.env.CHROME_FOR_TESTING});
     t.after(() => browser.close());
-    const page = await browser.newPage({viewport:{width:language === "de" ? 390 : 1280,height:800}});
+    const page = await browser.newPage({locale:language === "de" ? "de-DE" : "en-US", viewport:{width:language === "de" ? 390 : 1280,height:800}});
     page.setDefaultTimeout(15000);
     await page.route("**/*", route => {
       const url = new URL(route.request().url());
@@ -18,7 +18,7 @@ for (const language of ["en", "de"]) {
           contentType:"text/javascript"});
       }
       if (!url.pathname.startsWith("/mc-recipes")) return route.fulfill({contentType:"text/html",body:"<p>Overview</p>"});
-      return route.fulfill({contentType:"text/html",body:'<mc-recipe-panel></mc-recipe-panel><script type="module" src="/recipes.js"></script>'});
+      return route.fulfill({contentType:"text/html",body:'<style>html{font-size:20px}</style><mc-recipe-panel></mc-recipe-panel><script type="module" src="/recipes.js"></script>'});
     });
     const boot = async () => {
     await page.evaluate(() => customElements.whenDefined("mc-recipe-panel"));
@@ -38,13 +38,13 @@ for (const language of ["en", "de"]) {
             {id:"B",name:"DE",write:true,devices:[smart("two")]}];
           const now = new Date(), today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
           if (req.action === "planner") return [{day:today,title:"Weekly soup",id:5,duration:30,image:"https://fixture.invalid/soup",
-            web_url:"https://www.monsieur-cuisine.com/en/recipe/weekly-soup"}];
+            web_url:"https://www.monsieur-cuisine.com/en/recipe/weekly-soup"},{day:today,title:"Second dish",id:6,duration:20}];
           if (req.action === "shopping") return {
             categories:[{name:"Vegetables",items:[{text:"540 g onions",done:false},{text:"1 tsp oregano, dried",done:false}]},
               {name:"",items:[{text:"9 tsp salt",done:false},{text:"1 eggs (medium)",done:false},{text:"140 g spring onions",done:true}]}],
             recipes:[{name:"Classic lángos",items:[{text:"100 g milk",done:false}]},{name:"Weekly soup",items:[{text:"1 eggs (medium)",done:false}]}]};
           if (req.action === "search" && req.query === "lang") return {items:[{id:10,title:"Classic lángos",duration:112,source:"catalog"},
-            {id:11,title:"Classic lángos",duration:112,source:"shopping"},{id:12,title:"Mango jam",duration:80,source:"catalog"}],total:3};
+            {id:11,title:"Classic lángos",duration:112,source:"shopping"},{id:12,title:"Mango jam",duration:80,source:"catalog"}],total:3,incomplete:["favorite"]};
           if (req.action === "search" && req.query === "Weekly soup") return {items:[{id:5,title:"Weekly soup",source:"planner",duration:30}],total:1};
           if (req.action === "search" && window.unfinished) return {items:[], total:0, pending:{title:"Brot", token:"t"}};
           if (req.action === "search") return {items:[...(req.account === "A" ? [{id:2,title:"Pumpkin soup",source:"shopping",web_url:"https://www.monsieur-cuisine.com/en/recipe/pumpkin-soup",duration:35}] : []),{id:3,title:req.account === "A" ? "Soup" : "Brot",
@@ -83,7 +83,7 @@ for (const language of ["en", "de"]) {
       assert.equal(at(), "/mc-recipes/" + view);
       assert.equal(await current(), view);
       await recipes();
-      assert.equal(await el("items").getByRole("button").count(), 3);
+      assert.equal(await el("items").getByRole("button").count(), 4);
       await page.goBack();
       await page.locator(`[data-page=${view}][aria-current=page]`).waitFor();
       assert.equal(at(), "/mc-recipes/" + view);
@@ -99,8 +99,8 @@ for (const language of ["en", "de"]) {
     assert.deepEqual(await el("items").locator(".similar").allTextContents(), language === "de" ? ["Diese Woche", "Meine Rezepte"] : ["This week", "My recipes"]);
     assert.equal(await el("items").locator("button[aria-pressed]").first().locator("strong").textContent(), "Weekly soup");
     assert.equal(await el("count").textContent(), "");
-    assert.equal(await el("items").locator("button[aria-pressed]").nth(2).locator("img").getAttribute("src"), "https://fixture.invalid/photo");
-    assert.match(await el("items").locator("button[aria-pressed]").nth(1).locator("small").textContent(), /35 min/);
+    assert.equal(await el("items").locator("button[aria-pressed]").nth(3).locator("img").getAttribute("src"), "https://fixture.invalid/photo");
+    assert.match(await el("items").locator("button[aria-pressed]").nth(2).locator("small").textContent(), /35 min/);
     await el("query").fill("soup");
     await el("find").getByRole("button").click();
     await el("items").locator("button[aria-pressed]").first().click();
@@ -127,8 +127,22 @@ for (const language of ["en", "de"]) {
     // Today's dish with picture, start time for 19:00 and its ingredients from the shopping list.
     assert.match(await el("today").textContent(), language === "de" ? /Start um 18:30/ : /Start at 6:30\sPM/);
     assert.equal(await el("today").locator("img").getAttribute("src"), "https://fixture.invalid/soup");
-    assert.match(await el("days").locator(".day.today summary").textContent(), /\(1\/1\)/);
-    assert.match(await el("planHead").textContent(), /^1 (dish|Gericht) ·/);
+    assert.match(await el("today").locator("summary").textContent(), /\(1\/1\)/);
+    // Today's day card stays short; the large card above carries picture, buttons and ingredients.
+    // Only the first dish of today is in the large card; a second dish keeps its own button.
+    assert.equal(await el("days").locator(".day.today img, .day.today details").count(), 0);
+    assert.equal(await el("days").locator(".day.today button").count(), 1);
+    // Main actions answer a hover with a visible change.
+    const pick = el("today").locator("button.pick"), before = await pick.evaluate(b => getComputedStyle(b).backgroundColor);
+    const plain = el("today").locator("a.button");
+    await plain.hover();
+    const neutral = await plain.evaluate(a => getComputedStyle(a).backgroundColor);
+    await pick.hover();
+    const hovered = await pick.evaluate(b => getComputedStyle(b).backgroundColor);
+    assert.notEqual(hovered, before);
+    assert.notEqual(hovered, neutral, "the main action keeps its accent colour on hover");
+    assert.equal(await page.evaluate(() => getComputedStyle(panel.shadowRoot.querySelector("#today small")).fontSize), "15px");
+    assert.match(await el("planHead").textContent(), /^2 (dishes|Gerichte) ·/);
     await recipes();
     assert.equal(await el("query").inputValue(), "soup");
     assert.equal(await el("items").locator("[aria-pressed=true] strong").textContent(), "Soup");
@@ -177,6 +191,7 @@ for (const language of ["en", "de"]) {
     });
     assert.match(await el("status").textContent(), /accepted|bestätigt/i);
     await el("device").selectOption("two");
+    assert.deepEqual(await el("kitchen").evaluate(k => ["h2", "strong"].map(t => getComputedStyle(k.shadowRoot.querySelector(t)).fontSize)), ["16px", "16px"]);
     assert.equal(await el("kitchen").locator("#timer").isVisible(), false);
     assert.equal(await el("status").textContent(), "");
     // Duplicates collapse to one entry, exact title matches come first, no recipe ids on screen.
@@ -186,16 +201,40 @@ for (const language of ["en", "de"]) {
     assert.equal(await el("items").locator("button[aria-pressed]").count(), 2);
     assert.match(await el("items").locator("small").first().textContent(), language === "de" ? /Einkaufsliste.*2 Varianten/ : /Shopping list.*2 versions/);
     assert.doesNotMatch(await el("items").textContent(), /#\d/);
+    // The selected row keeps its accent fill under the pointer.
+    const chosen = el("items").locator("button[aria-pressed]").first();
+    await chosen.click();
+    await page.mouse.move(0, 0);
+    const resting = await chosen.evaluate(b => getComputedStyle(b).backgroundColor);
+    await chosen.hover();
+    assert.equal(await chosen.evaluate(b => getComputedStyle(b).backgroundColor), resting);
+    // The refused favourites are reported once per account, not on every search.
+    assert.match(await el("count").textContent(), /favourites|Favoriten/);
+    await el("find").getByRole("button").click();
+    await el("items").locator(".similar").waitFor();
+    assert.doesNotMatch(await el("count").textContent(), /favourites|Favoriten/);
     await page.locator("#ownRecipe > summary").click();
     await el("url").fill("https://fixture.invalid/soup");
     await el("import").getByRole("button").click();
     assert.equal(await el("save").isVisible(), true);
+    // With private save available, the demoted draft button still answers a hover.
+    await page.evaluate(() => { panel.shadowRoot.getElementById("photoTools").hidden = false; panel.shadowRoot.getElementById("privateSave").disabled = false; });
+    const draft = el("save"), calm = await draft.evaluate(b => getComputedStyle(b).backgroundColor);
+    await draft.hover();
+    assert.notEqual(await draft.evaluate(b => getComputedStyle(b).backgroundColor), calm);
+    await page.evaluate(() => { panel.shadowRoot.getElementById("privateSave").disabled = true; panel.shadowRoot.getElementById("photoTools").hidden = true; });
     await el("account").selectOption("B");
     assert.equal(await el("device").inputValue(), "two");
     assert.equal(await el("save").isVisible(), false);
     assert.equal(await el("url").inputValue(), "");
     assert.equal(await el("preview").textContent(), "");
     assert.equal(await el("items").locator("strong").last().textContent(), "Brot");
+    // Another account gets its own favourites note.
+    await el("query").fill("lang");
+    await el("find").getByRole("button").click();
+    await el("items").locator(".similar").waitFor();
+    assert.match(await el("count").textContent(), /favourites|Favoriten/);
+    await el("query").fill("");
     // Comparing drafts after an unconfirmed save lists the account's own recipes without the catalogue.
     await page.evaluate(() => { window.unfinished = true; });
     await el("find").getByRole("button").click();

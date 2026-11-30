@@ -21,11 +21,11 @@ class McKitchenView extends HTMLElement {
         :host{display:block;overflow-wrap:anywhere}
         section{background:var(--card-background-color);padding:16px;border-radius:12px;margin:12px 0}
         h2{font-size:1.15rem;margin:0 0 8px} strong,p{display:block;margin:6px 0}
-        small{color:var(--secondary-text-color)} nav{display:flex;flex-wrap:wrap;gap:4px 20px}
+        small{color:var(--secondary-text-color);font-size:15px} nav{display:flex;flex-wrap:wrap;gap:4px 20px}
         a{display:inline-flex;align-items:center;min-height:44px;color:var(--primary-text-color)}
         [hidden]{display:none}
         section.idle{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:10px 16px}
-        section.idle h2,section.idle strong{margin:0;font-size:1rem}
+        section.idle h2,section.idle strong{margin:0;font-size:16px}
       </style>
       <section hidden><h2></h2><strong></strong><p id="recipe"></p><p id="step"></p>
       <p id="instruction"></p><p id="timer"></p><small id="last"></small></section>
