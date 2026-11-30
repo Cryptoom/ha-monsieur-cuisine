@@ -118,6 +118,12 @@ def shopping_groups(shopping):
         if not uid or counts[uid] > 1 or not key:
             key = ("row", index)
         groups[(category, key, _is_ticked(row.get("isTicked")))].append(row)
+    # Same name in the same category means one purchase, even with two ingredient ids.
+    merged = defaultdict(list)
+    for (category, key, ticked), members in groups.items():
+        name = " ".join((members[0].get("name") or "").casefold().split())
+        merged[(category, key if isinstance(key, tuple) or not name else name, ticked)].extend(members)
+    groups = merged
     for (category, key, ticked), members in groups.items():
         item = _single(members[0], "r")
         if len(members) > 1:

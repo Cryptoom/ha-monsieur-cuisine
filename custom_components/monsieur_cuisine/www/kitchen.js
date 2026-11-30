@@ -24,6 +24,8 @@ class McKitchenView extends HTMLElement {
         small{color:var(--secondary-text-color)} nav{display:flex;flex-wrap:wrap;gap:4px 20px}
         a{display:inline-flex;align-items:center;min-height:44px;color:var(--primary-text-color)}
         [hidden]{display:none}
+        section.idle{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:10px 16px}
+        section.idle h2,section.idle strong{margin:0;font-size:1rem}
       </style>
       <section hidden><h2></h2><strong></strong><p id="recipe"></p><p id="step"></p>
       <p id="instruction"></p><p id="timer"></p><small id="last"></small></section>
@@ -70,6 +72,8 @@ class McKitchenView extends HTMLElement {
       dateStyle:"short", timeStyle:"medium", timeZone,
     }).format(timestamp) : "";
     show("last", last && (de ? "Letzte Gerätemeldung " : "Last device update ") + last);
+    // Without a cooking state the status stays one compact line above the recipes.
+    root.querySelector("section").classList.toggle("idle", !states[state?.state] && !attrs.recipe && !timer);
   }
 }
 

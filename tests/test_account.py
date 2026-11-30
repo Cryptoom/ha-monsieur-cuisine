@@ -189,6 +189,15 @@ def test_category_amounts_and_original_recipe_rows():
     assert [len(rows) for _, rows in recipes] == [2, 3]
 
 
+def test_same_name_with_different_ingredient_ids_is_one_line():
+    from mcbridge.account import shopping_groups
+    listing = {"shoppingListRecipes": [
+        _rezept_eintrag(dict(_zutat(1, "salt", "4", "tsp"), systemIngredientId=7)),
+        _rezept_eintrag(dict(_zutat(2, "Salt", "5", "tsp"), systemIngredientId=8))]}
+    categories, _ = shopping_groups(listing)
+    assert [r.summary for r in categories[0][1]] == ["9 tsp salt"]
+
+
 def test_combined_quantities_for_display():
     from mcbridge.account import _amount_label
     assert _amount_label([{}, {}]) == ""

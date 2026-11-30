@@ -168,7 +168,8 @@ async def panel_command(hass, connection, msg):
             raise Unauthorized
         if planner is None:
             raise HomeAssistantError("planner_unavailable")
-        result = sorted([{"day": str(row["plannedTime"])[:10],
+        result = sorted([{**_summary(row.get("recipe") or {}, "planner"),
+                          "day": str(row["plannedTime"])[:10],
                           "title": (row.get("recipe") or {}).get("name") or ""}
                          for row in planner if row.get("plannedTime")], key=lambda item: item["day"])
     elif action == "shopping":
