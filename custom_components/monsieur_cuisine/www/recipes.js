@@ -48,7 +48,8 @@ const words = {
   draft_unknown: ["Check the account for the draft.", "Bitte prüfe die Entwürfe im Konto."],
   none: ["No accessible account", "Kein zugängliches Konto"], failed: ["Action failed", "Aktion fehlgeschlagen"],
   current: ["Request on Smart", "Anfrage am Smart"], pair: ["Pair the Smart in the integration settings first.", "Den Smart zuerst in den Integrationseinstellungen koppeln."],
-  similar: ["Similar recipes", "Ähnliche Rezepte"], versions: ["versions", "Varianten"],
+  similar: ["Similar recipes", "Ähnliche Rezepte"], week: ["This week", "Diese Woche"], mine: ["My recipes", "Meine Rezepte"],
+  hint: ["e.g. soup, curry, lángos", "z. B. Suppe, Curry, Lángos"], versions: ["versions", "Varianten"],
   today: ["Today", "Heute"], nothing: ["Nothing planned", "Nichts geplant"],
   readyAt: ["Ready at", "Fertig um"], startAt: ["Start at", "Start um"],
   dish: ["dish", "Gericht"], dishes: ["dishes", "Gerichte"], cookTime: ["cooking time", "Kochzeit"], openItems: ["items still to buy", "Positionen noch offen"],
@@ -256,7 +257,7 @@ class McRecipePanel extends HTMLElement {
       <main><fieldset id="controls"><label>${this.t("account")} <select id="account"></select></label>
       <nav id="views" hidden>${["title","shopping","planner"].map(key => `<button type="button" data-page="${key}">${this.t(key)}</button>`).join("")}</nav>
       <div id="content" data-view="title" hidden><mc-kitchen-view id="kitchen"></mc-kitchen-view><section><h2 class="sr">${this.t("title")}</h2><label id="deviceLabel">${this.t("device")} <select id="device"></select></label>
-      <form id="find"><label>${this.t("query")}<input id="query" maxlength="200" type="search"></label><button>${this.t("search")}</button></form>
+      <form id="find"><label>${this.t("query")}<input id="query" maxlength="200" type="search" placeholder="${this.t("hint")}"></label><button>${this.t("search")}</button></form>
       <output id="count" aria-live="polite"></output><div id="items"></div><button id="back">${this.t("back")}</button><button id="more">${this.t("more")}</button>
       <div id="actions" hidden><button id="open">${this.t("open")}</button><a id="web" class="button" target="_blank" rel="noopener noreferrer">${this.t("web")} ↗</a><output id="status" aria-live="polite"></output>
       <label><input id="switch" type="checkbox"> ${this.t("switch")}</label></div></section>
@@ -555,17 +556,32 @@ class McRecipePanel extends HTMLElement {
     const terms = simplify(this.el("query").value).split(" ").filter(Boolean);
     const hit = recipe => terms.every(term => simplify(recipe.title).includes(term));
     const matches = unique.filter(hit), similar = unique.filter(recipe => !hit(recipe));
-    const ordered = terms.length ? [...matches, ...similar] : unique;
+    let ordered = terms.length ? [...matches, ...similar] : unique;
+    // Without a search word the start view shows this week's plan above the own recipes.
+    let planned = [];
+    if (!terms.length && page === 1) {
+      try {
+        const now = new Date(), end = new Date(now); end.setDate(end.getDate() + 6);
+        const iso = date => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+        const rows = await this.ws("planner", {account:this.account.id});
+        const seen = new Set();
+        planned = rows.filter(row => row.id && row.day >= iso(now) && row.day <= iso(end) && !seen.has(row.id) && seen.add(row.id))
+          .map(row => ({...row, source:"planner"}));
+      } catch {}
+      ordered = [...planned, ...ordered];
+    }
     const notes = (result.incomplete || []).map(source => source === "favorite"
       ? this.t("favoritesFailed") : this.t("missing") + ": " + this.t(source));
-    this.el("count").textContent = [this.t("found") + ": " + ordered.length, ...notes].join(" · ");
+    this.el("count").textContent = [...(terms.length ? [this.t("found") + ": " + ordered.length] : []), ...notes].join(" · ");
     if (!ordered.length) items.textContent = this.t("empty");
     this.pending = result.pending;
     for (const recipe of ordered) {
-      if (terms.length && matches.length && recipe === similar[0]) {
+      const heading = terms.length ? (matches.length && recipe === similar[0] ? "similar" : "")
+        : planned.length ? (recipe === planned[0] ? "week" : recipe === unique[0] ? "mine" : "") : "";
+      if (heading) {
         const label = document.createElement("p");
         label.className = "similar";
-        label.textContent = this.t("similar");
+        label.textContent = this.t(heading);
         items.append(label);
       }
       const button = document.createElement("button");
@@ -580,6 +596,7 @@ class McRecipePanel extends HTMLElement {
       const fields = [this.t(recipe.source || "own")];
       if (recipe.catalog_source && recipe.catalog_source !== recipe.source) fields.push(this.t(recipe.catalog_source));
       if (recipe.favorite && recipe.source !== "favorite") fields.push(this.t("favorite"));
+      if (recipe.day) fields.unshift(new Date(recipe.day + "T12:00:00").toLocaleDateString(this.ha.language, {weekday:"long"}));
       if (recipe.duration) fields.push(recipe.duration + " min");
       if (recipe.serving) fields.push([recipe.serving, typeof recipe.unit === "string" ? recipe.unit : ""].join(" ").trim());
       if (recipe.status === "draft") fields.push(this.t("draft"));

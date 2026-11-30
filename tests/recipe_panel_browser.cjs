@@ -83,7 +83,7 @@ for (const language of ["en", "de"]) {
       assert.equal(at(), "/mc-recipes/" + view);
       assert.equal(await current(), view);
       await recipes();
-      assert.equal(await el("items").getByRole("button").count(), 2);
+      assert.equal(await el("items").getByRole("button").count(), 3);
       await page.goBack();
       await page.locator(`[data-page=${view}][aria-current=page]`).waitFor();
       assert.equal(at(), "/mc-recipes/" + view);
@@ -95,8 +95,12 @@ for (const language of ["en", "de"]) {
     assert.equal(page.url(), "https://panel.test/mc-recipes");
     assert.equal(await el("content").isVisible(), false);
     await el("account").selectOption("A");
-    assert.equal(await el("items").locator("img").getAttribute("src"), "https://fixture.invalid/photo");
-    assert.match(await el("items").locator("small").first().textContent(), /35 min/);
+    // Start view: this week's plan first, then the own recipes, each under its heading.
+    assert.deepEqual(await el("items").locator(".similar").allTextContents(), language === "de" ? ["Diese Woche", "Meine Rezepte"] : ["This week", "My recipes"]);
+    assert.equal(await el("items").locator("button[aria-pressed]").first().locator("strong").textContent(), "Weekly soup");
+    assert.equal(await el("count").textContent(), "");
+    assert.equal(await el("items").locator("button[aria-pressed]").nth(2).locator("img").getAttribute("src"), "https://fixture.invalid/photo");
+    assert.match(await el("items").locator("button[aria-pressed]").nth(1).locator("small").textContent(), /35 min/);
     await el("query").fill("soup");
     await el("find").getByRole("button").click();
     await el("items").locator("button[aria-pressed]").first().click();
@@ -191,7 +195,7 @@ for (const language of ["en", "de"]) {
     assert.equal(await el("save").isVisible(), false);
     assert.equal(await el("url").inputValue(), "");
     assert.equal(await el("preview").textContent(), "");
-    assert.equal(await el("items").locator("strong").textContent(), "Brot");
+    assert.equal(await el("items").locator("strong").last().textContent(), "Brot");
     // Comparing drafts after an unconfirmed save lists the account's own recipes without the catalogue.
     await page.evaluate(() => { window.unfinished = true; });
     await el("find").getByRole("button").click();

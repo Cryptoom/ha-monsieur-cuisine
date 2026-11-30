@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.13
+
+- Recipe tab start view: without a search word it shows this week's planned dishes ("This week", with weekday) above your own recipes ("My recipes"), each ready to select for the Smart. The search field shows example words.
+
 ## 0.9.12
 
 - Weekly planner uses more width so the day cards stay side by side. "View recipe online" is a filled button next to "Select for the Smart". Ingredient lists, shopping list groups and the "Own recipe" section open from filled headers with a hover state. The start time follows the Home Assistant 12/24-hour setting.
