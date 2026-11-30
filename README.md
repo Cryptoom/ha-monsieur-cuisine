@@ -125,6 +125,7 @@ Pass that ID to update the same draft. Updating a previously private recipe thro
 - “Varoma” is applied as 120 °C – for steaming, pick the “Steam” program instead.
 - Half speeds (e.g. 4.5) are rounded up.
 - Units the Monsieur Cuisine editor doesn’t know (ml, packet, can …) are appended in brackets to the ingredient name.
+- A private recipe needs a preparation time and a total time of at least 1 minute. Add `prepTime` to the recipe data when the source has none. The preview reports the gap.
 - Everything detected is a **suggestion** – check it in the recipe before cooking.
 
 ## Installation (HACS, custom repository)

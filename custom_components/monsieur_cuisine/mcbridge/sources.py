@@ -57,15 +57,20 @@ def from_schema_org(data: dict[str, Any], *, language: str = "de-DE") -> Recipe:
     """Baut ein Recipe aus einem schema.org/Recipe-Objekt (JSON-LD)."""
     english = language.startswith("en")
     servings, unit = _servings(data.get("recipeYield"), language)
+    total, cooking = _iso_minutes(data.get("totalTime")), _iso_minutes(data.get("cookTime"))
     r = Recipe(
         language=language,
         title=str(data.get("name") or ("Recipe" if english else "Rezept"))[:80],
         description=str(data.get("description") or "")[:MAX_RECIPE_DESCRIPTION],
         servings=servings,
         serving_unit=unit,
-        preparation_min=_iso_minutes(data.get("prepTime")),
-        ready_in_min=_iso_minutes(data.get("totalTime")) or _iso_minutes(data.get("cookTime")),
+        preparation_min=_iso_minutes(data.get("prepTime")) or max(total - cooking, 0) * bool(cooking),
+        ready_in_min=total or cooking,
     )
+    if r.preparation_min < 1:
+        r.warnings.append("Preparation time missing. Saving privately needs at least 1 minute. Add prepTime to the recipe data."
+                          if english else
+                          "Vorbereitungszeit fehlt. Privates Speichern verlangt mindestens 1 Minute. Bitte prepTime in den Rezeptdaten ergänzen.")
     r.groups.append(IngredientGroup(
         name="Ingredients" if english else "Zutaten",
         ingredients=[parse_ingredient_line(str(x), language=language) for x in data.get("recipeIngredient") or []],

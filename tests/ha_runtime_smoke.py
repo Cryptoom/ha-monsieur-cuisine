@@ -401,10 +401,22 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         cover = {"details":image, "thumbnail":image, "ai_generated":True}
         fields = {"recipe":{"name":"Peas", "recipeIngredient":["100 g peas"],
                             "recipeInstructions":"Add peas."}, "private_cover":cover}
-        with patch.object(self.runtime["client"], "upload_cover", AsyncMock(side_effect=[20,21])):
+        with patch.object(self.runtime["client"], "upload_cover", AsyncMock(side_effect=[20,21])) as upload:
+            # The manufacturer refuses a private recipe without both times. Nothing is uploaded or written.
+            for times in ({}, {"totalTime": "PT20M"}, {"prepTime": "PT5M"}):
+                with self.subTest(times=times), self.assertRaises(HomeAssistantError) as refused:
+                    await self.hass.services.async_call(
+                        DOMAIN, SERVICE_SEND_RECIPE, {**fields, "recipe": {**fields["recipe"], **times}},
+                        blocking=True, return_response=True)
+                self.assertEqual(str(refused.exception), "recipe_times_required")
+            upload.assert_not_called()
+            self.assertEqual(self.writes, [])
+            fields["recipe"].update(prepTime="PT5M", totalTime="PT20M")
             result = await self.hass.services.async_call(DOMAIN, SERVICE_SEND_RECIPE, fields,
                                                          blocking=True, return_response=True)
         self.assertEqual(result["status"], "private-publish")
+        self.assertEqual(self.writes[0]["servingSizes"][0]["preparationTime"], 5)
+        self.assertEqual(self.writes[0]["servingSizes"][0]["readyInTime"], 20)
         self.assertEqual(self.writes[0]["thumbnail"]["landscapeMediaId"], 21)
         self.assertEqual(len(self.writes), 1)
 

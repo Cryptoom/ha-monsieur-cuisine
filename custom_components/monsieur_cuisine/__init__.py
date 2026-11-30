@@ -324,6 +324,9 @@ def _register_services(hass: HomeAssistant) -> None:
             if cover := call.data.get("private_cover"):
                 if call.data.get(ATTR_RECIPE_ID) or not recipe.steps or not any(g.ingredients for g in recipe.groups):
                     raise HomeAssistantError("Private import requires a new recipe with ingredients and steps")
+                if recipe.preparation_min < 1 or recipe.ready_in_min < 1:
+                    # The manufacturer refuses a private recipe without both times. Stop before uploading images.
+                    raise HomeAssistantError("recipe_times_required")
                 payload = build_payload(recipe, status=STATUS_PRIVATE)
                 images = {key: jpeg_bytes(cover[key]) for key in ("details", "thumbnail")}
                 for role, field in (("details", "detailsImage"), ("thumbnail", "thumbnail")):

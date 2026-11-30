@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.4
+
+- The manufacturer refuses a private recipe whose preparation time is below 1 minute (HTTP 400, code 40004, observed on 30 November 2026). The preview now reports a missing preparation time, and **Save privately with image** stops before any image upload until the recipe data has `prepTime` and `totalTime`.
+- When a source gives `totalTime` and `cookTime` without `prepTime`, the preparation time is their difference.
+
 ## 0.9.3
 
 - An imported recipe keeps the step names of its source. When one named instruction becomes several steps, the name titles its single machine setting, otherwise its first part.

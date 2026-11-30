@@ -205,3 +205,21 @@ def test_source_step_names_title_the_machine_setting_or_the_first_part():
         ("N" * 80, False),
         ("Only a name", False),
         ("Ladle into bowls", False)]
+
+
+def test_preparation_time_comes_from_the_source_or_is_reported_missing():
+    from mcbridge import from_schema_org
+    base = {"name": "Soup", "recipeYield": "2", "recipeIngredient": ["500 g potatoes"],
+            "recipeInstructions": ["Peel the potatoes."]}
+    stated = from_schema_org({**base, "prepTime": "PT10M", "totalTime": "PT50M"}, language="en-US")
+    assert (stated.preparation_min, stated.ready_in_min) == (10, 50)
+    assert not any("Preparation time" in w for w in stated.warnings)
+    derived = from_schema_org({**base, "cookTime": "PT35M", "totalTime": "PT50M"}, language="en-US")
+    assert (derived.preparation_min, derived.ready_in_min) == (15, 50)
+    for times in ({"totalTime": "PT50M"}, {"cookTime": "PT50M"}, {"cookTime": "PT50M", "totalTime": "PT50M"},
+                  {"cookTime": "PT60M", "totalTime": "PT50M"}, {}):
+        missing = from_schema_org({**base, **times}, language="en-US")
+        assert missing.preparation_min == 0
+        assert sum("Preparation time missing" in w for w in missing.warnings) == 1
+    german = from_schema_org({**base, "totalTime": "PT50M"}, language="de-DE")
+    assert sum("Vorbereitungszeit fehlt" in w for w in german.warnings) == 1
