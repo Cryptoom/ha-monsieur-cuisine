@@ -128,7 +128,7 @@ async def _copy_shopping(hass: HomeAssistant, call: ServiceCall) -> ServiceRespo
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="copy_target_unsupported")
     shopping = (account["account"].data or {}).get("shopping")
     if shopping is None:
-        raise HomeAssistantError("shopping_unavailable")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="shopping_unavailable")
     categories, _ = shopping_groups(shopping)
     listing = await hass.services.async_call("todo", "get_items", {"entity_id": target},
                                              blocking=True, return_response=True, context=call.context)
@@ -146,6 +146,62 @@ async def _copy_shopping(hass: HomeAssistant, call: ServiceCall) -> ServiceRespo
                 context=call.context)
     return {"added": len(plan.add), "updated": len(plan.update), "unchanged": plan.unchanged,
             "skipped_staples": plan.skipped_staples, "problems": plan.problems, "dry_run": call.data[ATTR_DRY_RUN]}
+
+
+MAX_RECIPE_PAGE = 4 * 1024 * 1024
+MAX_RECIPE_LINES = 300
+
+
+async def _public_address(hass: HomeAssistant, url: str) -> None:
+    """Refuse addresses inside the home network: a recipe link must not reach local services."""
+    import ipaddress
+    import socket
+    from yarl import URL
+
+    parsed = URL(url)
+    if parsed.scheme not in ("http", "https") or not parsed.host:
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="recipe_page_unavailable")
+    try:
+        infos = await hass.loop.getaddrinfo(parsed.host, parsed.port, type=socket.SOCK_STREAM)
+    except OSError as err:
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="recipe_page_unavailable") from err
+    if not infos or not all(ipaddress.ip_address(info[4][0].split("%")[0]).is_global for info in infos):
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="recipe_page_not_public")
+
+
+async def _fetch_recipe_page(hass: HomeAssistant, url: str) -> str:
+    """Read a public recipe page, at most 4 MB, following up to three checked redirects."""
+    from yarl import URL
+
+    session = async_get_clientsession(hass)
+    try:
+        for _ in range(4):
+            await _public_address(hass, url)
+            async with session.get(url, allow_redirects=False, timeout=aiohttp.ClientTimeout(total=20),
+                                   headers={"user-agent": "Mozilla/5.0 (Home Assistant)"}) as resp:
+                if resp.status in (301, 302, 303, 307, 308) and resp.headers.get("Location"):
+                    url = str(resp.url.join(URL(resp.headers["Location"])))
+                    continue
+                resp.raise_for_status()
+                body = bytearray()
+                async for chunk in resp.content.iter_chunked(65536):
+                    if len(body) + len(chunk) > MAX_RECIPE_PAGE:
+                        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="recipe_page_too_large")
+                    body.extend(chunk)
+                return body.decode(resp.charset or "utf-8", errors="replace")
+    except (TimeoutError, aiohttp.ClientError, LookupError) as err:
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="recipe_page_unavailable") from err
+    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="recipe_page_unavailable")
+
+
+def _check_recipe_size(data) -> None:
+    """Cap ingredient and step counts of foreign recipe data before converting it."""
+    if not isinstance(data, dict):
+        return
+    for field in ("recipeIngredient", "recipeInstructions"):
+        value = data.get(field)
+        if isinstance(value, list) and len(value) > MAX_RECIPE_LINES:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="recipe_page_too_large")
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -204,7 +260,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "client": client, "coordinator": coordinator,
         DATA_ACCOUNT: account, DATA_LIVE: live,
     }
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except Exception:
+        # Do not leave the live stream running for an entry that failed to set up.
+        await live.async_stop()
+        hass.data[DOMAIN].pop(entry.entry_id, None)
+        raise
     _register_services(hass)
     return True
 
@@ -351,20 +413,8 @@ def _register_services(hass: HomeAssistant) -> None:
         client: McClient = account["client"]
 
         if url := call.data.get(ATTR_URL):
-            session = async_get_clientsession(hass)
-            try:
-                async with session.get(url, timeout=aiohttp.ClientTimeout(total=20),
-                                       headers={"user-agent": "Mozilla/5.0 (Home Assistant)"}) as resp:
-                    resp.raise_for_status()
-                    body = bytearray()
-                    async for chunk in resp.content.iter_chunked(65536):
-                        if len(body) + len(chunk) > 4 * 1024 * 1024:
-                            raise HomeAssistantError("recipe_page_too_large")
-                        body.extend(chunk)
-                    html = body.decode(resp.charset or "utf-8", errors="replace")
-            except (TimeoutError, aiohttp.ClientError, LookupError) as err:
-                raise HomeAssistantError("recipe_page_unavailable") from err
-            data = find_schema_recipe(html)
+            html = await _fetch_recipe_page(hass, url)
+            data = await hass.async_add_executor_job(find_schema_recipe, html)
             if data is None:
                 raise HomeAssistantError("No schema.org recipe found" if client.language.startswith("en")
                                          else "Kein schema.org-Rezept gefunden")
@@ -373,7 +423,11 @@ def _register_services(hass: HomeAssistant) -> None:
         if not data:
             raise HomeAssistantError("Provide either 'url' or 'recipe'")
 
-        recipe = from_schema_org(data, language=client.language)
+        _check_recipe_size(data)
+        try:
+            recipe = from_schema_org(data, language=client.language)
+        except (ValueError, TypeError, RecursionError) as err:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="recipe_data_invalid") from err
         response = {
             "title": recipe.title,
             "steps": [
@@ -394,7 +448,7 @@ def _register_services(hass: HomeAssistant) -> None:
                     raise HomeAssistantError("Private import requires a new recipe with ingredients and steps")
                 if recipe.preparation_min < 1 or recipe.ready_in_min < 1:
                     # The manufacturer refuses a private recipe without both times. Stop before uploading images.
-                    raise HomeAssistantError("recipe_times_required")
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="recipe_times_required")
                 payload = build_payload(recipe, status=STATUS_PRIVATE)
                 images = {key: jpeg_bytes(cover[key]) for key in ("details", "thumbnail")}
                 for role, field in (("details", "detailsImage"), ("thumbnail", "thumbnail")):
@@ -422,6 +476,9 @@ def _register_services(hass: HomeAssistant) -> None:
                 result = await client.create_recipe(build_payload(recipe, status=STATUS_DRAFT))
         except McApiError as err:
             raise HomeAssistantError(f"Monsieur Cuisine: {err}") from err
+        except (ValueError, aiohttp.ClientError, TimeoutError) as err:
+            # A cover that is no valid JPEG or a lost upload: say so instead of a raw traceback.
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="recipe_save_failed") from err
 
         response.update(recipe_id=result.get("id"), status=result.get("status"))
         hass.bus.async_fire(EVENT_RECIPE_SENT, {"recipe_id": result.get("id"), "title": recipe.title})

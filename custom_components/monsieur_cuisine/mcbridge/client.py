@@ -185,7 +185,8 @@ class McClient:
             body = await resp.json(content_type=None)
         if resp.status == 401 and retry_auth:
             self._auth.access_token = None
-            return await self._request(method, path, params=params, json=json, retry_auth=False)
+            return await self._request(method, path, params=params, json=json, retry_auth=False,
+                                       extra_headers=extra_headers)
         if resp.status >= 400 or (isinstance(body, dict) and body.get("code") not in (0, None)):
             err = McAuthError if resp.status in (401, 403) else McApiError
             raise err(resp.status, body.get("code") if isinstance(body, dict) else None,

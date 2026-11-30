@@ -309,6 +309,45 @@
     },
     "shopping_list_changed": {
       "message": "Die Einkaufsliste hat sich inzwischen geändert und wurde neu geladen. Bitte prüfen und erneut tippen."
+    },
+    "shopping_unavailable": {
+      "message": "Einkaufsliste nicht verfügbar"
+    },
+    "recipe_page_too_large": {
+      "message": "Die Rezeptseite ist zu groß für den Import."
+    },
+    "recipe_page_unavailable": {
+      "message": "Die Rezeptseite konnte nicht geladen werden."
+    },
+    "planner_unavailable": {
+      "message": "Wochenplan nicht verfügbar"
+    },
+    "recipe_list_unavailable": {
+      "message": "Deine Rezeptliste konnte nicht geladen werden. Bitte suche erneut."
+    },
+    "draft_changed": {
+      "message": "Bitte deine Entwürfe erneut abrufen."
+    },
+    "preview_expired": {
+      "message": "Bitte vor dem Speichern erneut die Vorschau öffnen."
+    },
+    "draft_journal_unavailable": {
+      "message": "Der Entwurfsabgleich ist nicht verfügbar."
+    },
+    "draft_unknown": {
+      "message": "Bitte prüfe die Entwürfe im Konto."
+    },
+    "recipe_times_required": {
+      "message": "Bitte in den Rezeptdaten eine Vorbereitungszeit und eine Gesamtzeit von mindestens 1 Minute ergänzen (prepTime, totalTime) und die Änderungen erneut prüfen."
+    },
+    "recipe_page_not_public": {
+      "message": "Rezeptlinks müssen auf eine öffentliche Website zeigen, nicht auf eine Adresse im Heimnetz."
+    },
+    "recipe_data_invalid": {
+      "message": "Die Rezeptdaten konnten nicht gelesen werden. Bitte Rezeptseite oder JSON prüfen."
+    },
+    "recipe_save_failed": {
+      "message": "Das Speichern wurde nicht abgeschlossen. Bitte Titelbild und Meine Rezepte prüfen, bevor erneut gespeichert wird."
     }
   }
 }

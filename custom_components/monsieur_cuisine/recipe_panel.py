@@ -66,6 +66,8 @@ def _devices(hass, user, entry, runtime):
     return result
 
 
+MAX_OWN_PAGES = 10
+
 def _summary(recipe, source='own'):
     # The private API returns thumbnail.landscapeMedia.url. Catalogue cards
     # can use thumbnail.landscape or a direct thumbnail URL.
@@ -157,7 +159,7 @@ async def panel_command(hass, connection, msg):
         await runtime["account"].async_refresh()
         current = (runtime["account"].data or {}).get("shopping")
         if current is None:
-            raise HomeAssistantError("shopping_unavailable")
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="shopping_unavailable")
         listed = current.get("shoppingListRecipes") or []
         # Clearing applies only to the list the person saw; a recipe must be on this account's list.
         if (action == "clear" and msg.get("version") != _shopping_view(current)["version"]) or (
@@ -218,7 +220,7 @@ async def panel_command(hass, connection, msg):
         if not can_read_plan:
             raise Unauthorized
         if planner is None:
-            raise HomeAssistantError("planner_unavailable")
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="planner_unavailable")
         result = sorted([{**_summary(row.get("recipe") or {}, "planner"),
                           "day": str(row["plannedTime"])[:10],
                           "title": (row.get("recipe") or {}).get("name") or ""}
@@ -227,7 +229,7 @@ async def panel_command(hass, connection, msg):
         if not can_read_list:
             raise Unauthorized
         if shopping is None:
-            raise HomeAssistantError("shopping_unavailable")
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="shopping_unavailable")
         result = _shopping_view(shopping)
     elif action == "search":
         needle = search_key(msg["query"])
@@ -237,13 +239,14 @@ async def panel_command(hass, connection, msg):
             items = [_summary(r) for r in data["recipes"]]
             total = data["total"]
             if needle:
-                for number in range(2, (total + 29) // 30 + 1):
+                # Own recipes are filtered locally; read at most ten pages (300 recipes) per search.
+                for number in range(2, min((total + 29) // 30, MAX_OWN_PAGES) + 1):
                     batch = await runtime["client"].list_own_recipes(query="", page=number, size=30)
                     items.extend(_summary(r) for r in batch["recipes"])
                     if not batch["recipes"]:
                         break
         except (McApiError, aiohttp.ClientError, TimeoutError) as err:
-            raise HomeAssistantError("recipe_list_unavailable") from err
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="recipe_list_unavailable") from err
         if needle:
             for source, entries in (("shopping", (shopping or {}).get("shoppingListRecipes")), ("planner", planner)):
                 for entry in entries or []:
@@ -318,27 +321,27 @@ async def panel_command(hass, connection, msg):
             pending = await journal.async_load()
             if action == "recover":
                 if not pending or msg.get("token") != pending["token"]:
-                    raise HomeAssistantError("draft_changed")
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="draft_changed")
                 await journal.async_remove()
                 result = {}
             else:
                 preview = runtime.get("panel_previews", {}).get(user.id)
                 if (pending or not preview or preview[0] != msg.get("token")
                         or monotonic() - preview[1] > 1800):
-                    raise HomeAssistantError("preview_expired")
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="preview_expired")
                 del runtime["panel_previews"][user.id]
                 # Persist before the POST. A lost reply or restart requires reconciliation.
                 marker = {"token": uuid4().hex, "title": preview[2]}
                 await journal.async_save(marker)
                 if await journal.async_load() != marker:
-                    raise HomeAssistantError("draft_journal_unavailable")
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="draft_journal_unavailable")
                 if hass.data.get(DOMAIN, {}).get(account) is not runtime:
                     await journal.async_remove()
-                    raise HomeAssistantError("preview_expired")
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="preview_expired")
                 cover = {"private_cover": msg["private_cover"]} if "private_cover" in msg else {}
                 result = await send({"recipe": preview[3], "dry_run": False, **cover})
                 if not result.get("recipe_id"):
-                    raise HomeAssistantError("draft_unknown")
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="draft_unknown")
                 await journal.async_remove()
     connection.send_result(msg["id"], result)
 

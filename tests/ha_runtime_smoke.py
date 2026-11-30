@@ -68,6 +68,8 @@ class CyprusAccount(IsolatedAsyncioTestCase):
 
         async def handle(request):
             self.requests.append((request.method, request.path, request.headers.get("Accept-Language")))
+            if request.path == "/hop":
+                raise web.HTTPFound("/secret")
             if request.path == "/soup":
                 recipe = {"@type": "Recipe", "name": self.page_recipe_title, "recipeInstructions": "Mix for 30 seconds on speed 5."}
                 return web.Response(text='<script type="application/ld+json">' + json.dumps(recipe) + '</script>',
@@ -167,6 +169,15 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.server = await self.enterAsyncContext(TestServer(app))
         self.session = await self.enterAsyncContext(ClientSession())
         self.enterContext(patch.object(client_module, "API_BASE", str(self.server.make_url("")).rstrip("/")))
+        # The fixture web server runs on loopback; the public-address check is tested on its own below.
+        import custom_components.monsieur_cuisine as integration
+        self.public_address = integration._public_address
+
+        async def only_fixture_paths(hass, url):
+            if "/secret" in url:
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="recipe_page_not_public")
+
+        self.enterContext(patch.object(integration, "_public_address", only_fixture_paths))
         self.enterContext(patch.object(client_module, "MIN_INTERVAL_S", 0))
         prefix = "custom_components.monsieur_cuisine"
         self.enterContext(patch(prefix + ".async_get_clientsession", return_value=self.session))
@@ -516,8 +527,10 @@ class CyprusAccount(IsolatedAsyncioTestCase):
             raise TimeoutError
 
         with patch.object(self.runtime["client"], "create_recipe", side_effect=lose_reply_after_write):
-            with self.assertRaises(TimeoutError):
+            # A lost reply is reported as an incomplete save; the journal keeps the draft to reconcile.
+            with self.assertRaises(HomeAssistantError) as lost:
                 await command("save", token=preview["token"])
+            self.assertEqual(lost.exception.translation_key, "recipe_save_failed")
         # Recreate the Store object as after an integration restart.
         self.hass.data.pop(DOMAIN + "_draft_journals")
         state = await command("search")
@@ -661,6 +674,18 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         with self.assertRaises(HomeAssistantError) as own:
             await service(DOMAIN, "copy_shopping_list", {"target": "todo.own"}, blocking=True, return_response=True)
         self.assertEqual(own.exception.translation_key, "copy_target_unsupported")
+
+    async def test_recipe_links_reach_only_public_addresses(self):
+        for url in ("http://127.0.0.1:8123/x", "http://192.168.1.10/recipe", "http://169.254.169.254/latest",
+                    "http://[::1]/x", "ftp://example.com/x"):
+            with self.assertRaises(HomeAssistantError, msg=url):
+                await self.public_address(self.hass, url)
+        await self.public_address(self.hass, "https://8.8.8.8/recipe")
+        # A redirect is checked again before it is followed.
+        with self.assertRaises(HomeAssistantError) as hop:
+            await self.hass.services.async_call(DOMAIN, SERVICE_SEND_RECIPE, {
+                "url": str(self.server.make_url("/hop")), "dry_run": True}, blocking=True, return_response=True)
+        self.assertEqual(hop.exception.translation_key, "recipe_page_not_public")
 
     async def test_service_preview_write_and_explicit_account(self):
         service = self.hass.services.async_call

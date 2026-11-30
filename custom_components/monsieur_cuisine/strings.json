@@ -309,6 +309,45 @@
     },
     "shopping_list_changed": {
       "message": "The shopping list changed in the meantime and was reloaded. Check it and tap again."
+    },
+    "shopping_unavailable": {
+      "message": "Shopping list unavailable"
+    },
+    "recipe_page_too_large": {
+      "message": "The recipe page is too large to import."
+    },
+    "recipe_page_unavailable": {
+      "message": "The recipe page could not be loaded."
+    },
+    "planner_unavailable": {
+      "message": "Weekly planner unavailable"
+    },
+    "recipe_list_unavailable": {
+      "message": "Your recipe list could not be loaded. Try searching again."
+    },
+    "draft_changed": {
+      "message": "Refresh your drafts."
+    },
+    "preview_expired": {
+      "message": "Preview the recipe again before saving."
+    },
+    "draft_journal_unavailable": {
+      "message": "Draft recovery is unavailable."
+    },
+    "draft_unknown": {
+      "message": "Check the account for the draft."
+    },
+    "recipe_times_required": {
+      "message": "Add a preparation time and a total time of at least 1 minute (prepTime, totalTime) to the recipe data, then review the changes again."
+    },
+    "recipe_page_not_public": {
+      "message": "Recipe links must point to a public website, not to an address in the home network."
+    },
+    "recipe_data_invalid": {
+      "message": "The recipe data could not be read. Check the recipe page or the JSON."
+    },
+    "recipe_save_failed": {
+      "message": "Saving did not complete. Check the cover photo and My Recipes before saving again."
     }
   }
 }

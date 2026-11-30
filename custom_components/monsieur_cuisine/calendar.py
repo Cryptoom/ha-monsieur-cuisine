@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+import aiohttp
+
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -44,6 +46,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add: AddEnt
     add([McWeeklyPlanner(daten[DATA_ACCOUNT], daten["client"], entry.entry_id,
                          main_device_id(daten["coordinator"]))])
 
+
+MAX_PLANNER_DAYS = 400
 
 class McWeeklyPlanner(CoordinatorEntity[McAccountCoordinator], CalendarEntity):
     """Der Wochenplaner als Ganztags-Kalender."""
@@ -85,10 +89,12 @@ class McWeeklyPlanner(CoordinatorEntity[McAccountCoordinator], CalendarEntity):
         # Calendar windows arrive as instants. Query every overlapping HA-local day.
         first_day = dt_util.as_local(start_date).date()
         last_day = dt_util.as_local(dt_util.as_utc(end_date) - timedelta(microseconds=1)).date()
+        # A calendar card asks for weeks or months; cap very long ranges to limit cloud requests.
+        last_day = min(last_day, first_day + timedelta(days=MAX_PLANNER_DAYS))
         for start, ende in planner_windows(first_day, last_day + timedelta(days=1), dt_util.DEFAULT_TIME_ZONE):
             try:
                 data = await self._client.get_weekly_planner(start, ende)
-            except McApiError as err:
+            except (McApiError, aiohttp.ClientError, TimeoutError) as err:
                 raise HomeAssistantError("Unable to read the Monsieur Cuisine weekly planner") from err
             for ev in planner_events(data["weeklyPlanner"], self._client.language):
                 gefunden[ev.uid] = ev

@@ -133,7 +133,7 @@ def find_schema_recipe(html: str) -> dict[str, Any] | None:
     for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html, re.S | re.I):
         try:
             data = json.loads(block.strip())
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         stack = [data]
         while stack:
