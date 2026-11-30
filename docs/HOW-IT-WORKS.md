@@ -140,6 +140,10 @@ Assistant shows the response in **Recipe request**. On the Cyprus Smart the priv
 
 Start cooking from the appliance after opening a recipe. Opening the recipe, starting a cooking program and changing recipe steps are separate operations. The display and voice functions above refer to the appliance and its manufacturer integrations. [MC Smart C1 manual, display settings](https://manuals.sit-connect.com/public/articlemanual/ac8d0352-2f6c-49dc-80fa-4c7c69527033.pdf#page=23) · [Voice control, chapter 15](https://manuals.sit-connect.com/public/articlemanual/ac8d0352-2f6c-49dc-80fa-4c7c69527033.pdf#page=109)
 
+### Favourites
+
+The recipe search marks favourites when the account's bookmark list can be read. On 30 November 2026 a Cyprus account with 42 favourites on the manufacturer website returned no list to this client: the route of the website's favourites page answered HTTP 500 (HTTP 422 with the website's sort parameters), and the companion app's route answered HTTP 400 with code 90002 "Invalid request header". The search then reports favourites as unavailable and shows every other source. The Home Assistant log names the refused route.
+
 ### Account language and upstream issue 4
 
 The Android companion APK 1.4.3 contains separate catalogue search, bookmark detail, account recipe and planner routes. APK strings identify candidate endpoints. A read of the public catalogue for the same query `langos` returned 21 results for en-US, 31 for de-DE and 12 for ro-RO on 30 November 2026. The Romanian result was “Langoși clasici”. Catalogue results alone cannot establish how an individual Romanian account stores its shopping list or plans.

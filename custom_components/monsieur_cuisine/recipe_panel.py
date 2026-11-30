@@ -1,5 +1,4 @@
 """Authenticated account discovery, private recipe search and reviewed draft creation."""
-import logging
 import asyncio
 from datetime import timedelta
 from homeassistant.util import dt as dt_util
@@ -220,10 +219,7 @@ async def panel_command(hass, connection, msg):
             client = runtime["client"]
             try:
                 favorites = {str(r["id"]): r for r in await client.favorite_recipes() if r.get("id")}
-            except (ValueError, McApiError, aiohttp.ClientError, TimeoutError) as err:
-                reason = (f"HTTP {err.status}, code {err.code}, {err.message}" if isinstance(err, McApiError)
-                          else type(err).__name__)
-                logging.getLogger(__name__).warning("Favourites are unavailable: %s", reason)
+            except (ValueError, McApiError, aiohttp.ClientError, TimeoutError):
                 favorites = {}
                 incomplete.append("favorite")
             for rid, r in favorites.items():

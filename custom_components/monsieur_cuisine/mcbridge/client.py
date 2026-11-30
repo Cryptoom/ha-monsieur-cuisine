@@ -237,8 +237,13 @@ class McClient:
         if cached and time.monotonic() - cached[0] < 120:
             return cached[1]
         # The route of the manufacturer's favourites page answered this client with HTTP 422 for
-        # its sortBy parameters and HTTP 500 without them (30 November 2026). The companion
-        # app's route follows. The first route that answers is used.
+        # its sortBy parameters and HTTP 500 without them, the companion app's route with
+        # HTTP 400, code 90002 "Invalid request header" (30 November 2026). The first route
+        # that answers is used. After a failure the next attempt waits ten minutes, so a
+        # search is not slowed by two refused requests each time.
+        failed = getattr(self, "_favorites_failed", None)
+        if failed and time.monotonic() - failed[0] < 600:
+            raise failed[1]
         failure: Exception = ValueError("Unknown bookmarks format")
         for route in ("api/v2/bookmarks/recipe/details", "api/v2/bookmarks/details"):
             rows = []
@@ -260,6 +265,7 @@ class McClient:
                 continue
             self._favorites = (time.monotonic(), rows)
             return rows
+        self._favorites_failed = (time.monotonic(), failure)
         raise failure
 
     async def get_recipe(self, recipe_id: int) -> dict[str, Any]:

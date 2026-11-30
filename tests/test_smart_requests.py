@@ -177,3 +177,23 @@ def test_confirmed_connection_is_fresh_and_belongs_to_this_companion_and_smart()
 ])
 def test_refusal_reason_is_short_and_never_repeats_a_credential(body, expected):
     assert rejection_note(body, "fixture-device-token", "fixture-smart", None) == expected
+
+
+def test_refused_favourites_are_not_requested_again_for_ten_minutes(monkeypatch):
+    from mcbridge import client as module
+    reader = module.McClient(None, None, language="en-US")
+    calls = []
+
+    async def refuse(method, path, **options):
+        calls.append(path)
+        raise module.McApiError(400, 90002, "Invalid request header")
+
+    monkeypatch.setattr(reader, "_request", refuse)
+    for _ in range(2):
+        with pytest.raises(module.McApiError):
+            asyncio.run(reader.favorite_recipes())
+    assert calls == ["api/v2/bookmarks/recipe/details/page/1/size/12", "api/v2/bookmarks/details/page/1/size/12"]
+    monkeypatch.setattr(module.time, "monotonic", lambda: reader._favorites_failed[0] + 601)
+    with pytest.raises(module.McApiError):
+        asyncio.run(reader.favorite_recipes())
+    assert len(calls) == 4
