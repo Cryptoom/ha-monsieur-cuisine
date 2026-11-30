@@ -294,6 +294,15 @@
     },
     "copy_target_unsupported": {
       "message": "This to-do list cannot store item descriptions. Use a Local To-do list."
+    },
+    "shopping_item_unknown": {
+      "message": "This shopping list line changed or cannot be written back. Refresh the list."
+    },
+    "shopping_rename_unsupported": {
+      "message": "Shopping list lines can be ticked off, not renamed."
+    },
+    "shopping_delete_recipe_line": {
+      "message": "A recipe ingredient leaves the list with its recipe: remove the recipe in the Monsieur Cuisine panel (By recipe)."
     }
   }
 }

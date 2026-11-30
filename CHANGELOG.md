@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.19
+
+- The Monsieur Cuisine shopping list can be edited from Home Assistant through the companion app's routes (Android app 1.4.3): ticking a line in the to-do list or on the panel's shopping tab writes it back (a summed line ticks all its rows), free items can be deleted, a recipe can be removed from the list in the **By recipe** view, and **Clear shopping list** empties it. Removing and clearing need a second tap. A single recipe ingredient cannot be deleted on its own, as in the app; Home Assistant says so.
+
 ## 0.9.18
 
 - New action **Copy shopping list to a to-do list** (`monsieur_cuisine.copy_shopping_list`) and a matching control on the shopping tab. It copies the open lines, with the panel's totals, into a to-do list that stores descriptions (for example Local To-do). A repeated copy adds nothing twice: only a changed quantity updates and reopens the same item, while names changed and ticks set in that list are kept; the same ingredient under two categories becomes one item, and lines without an ingredient name are reported. Staples are left out unless requested. `dry_run` reports the result without changing the list.

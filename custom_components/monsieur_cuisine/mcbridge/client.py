@@ -319,6 +319,25 @@ class McClient:
         return (await self._request("PUT", f"api/v3/auth/user/recipes/{recipe_id}", json=payload))["recipe"]
 
     # --- Konto --------------------------------------------------------------
+    # Writing the shopping list uses the companion app's plain routes (Android app 1.4.3,
+    # ShoppingListApi: postTickItem, postTickCustomItem, deleteCustomItem,
+    # deleteFromShoppingList, deleteAllShoppingList). Tick bodies are {"isTicked": bool}.
+    async def tick_shopping_row(self, recipe_item_id: int, row_id: int, ticked: bool) -> None:
+        await self._request("PATCH", f"api/v1/users/shoppingList/recipes/{int(recipe_item_id)}/ingredients/{int(row_id)}",
+                            json={"isTicked": bool(ticked)})
+
+    async def tick_custom_item(self, item_id: int, ticked: bool) -> None:
+        await self._request("PATCH", f"api/v1/users/shoppingList/customItems/{int(item_id)}", json={"isTicked": bool(ticked)})
+
+    async def delete_custom_item(self, item_id: int) -> None:
+        await self._request("DELETE", f"api/v1/users/shoppingList/customItems/{int(item_id)}")
+
+    async def remove_shopping_recipe(self, recipe_item_id: int) -> None:
+        await self._request("DELETE", f"api/v1/users/shoppingList/recipes/{int(recipe_item_id)}")
+
+    async def clear_shopping_list(self) -> None:
+        await self._request("DELETE", "api/v1/users/shoppingList")
+
     async def get_shopping_list(self) -> dict:
         data = await self._request("GET", "api/v1/users/shoppingList")
         keys = ("shoppingListRecipes", "shoppingListCustomItems")

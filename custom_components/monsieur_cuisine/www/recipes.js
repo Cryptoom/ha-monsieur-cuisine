@@ -62,6 +62,10 @@ const words = {
   copyNone: ["To copy the list, add a Local To-do list in Home Assistant.", "Zum Übernehmen in Home Assistant eine lokale To-do-Liste anlegen."],
   added: ["added", "neu"], updated: ["updated", "aktualisiert"], unchangedItems: ["already there", "schon vorhanden"],
   problems: ["need checking", "zu prüfen"],
+  removeRecipe: ["Remove recipe from list", "Rezept von der Liste nehmen"], clearList: ["Clear shopping list", "Einkaufsliste leeren"],
+  confirmAgain: ["Tap again to confirm", "Zum Bestätigen erneut tippen"],
+  shopping_item_unknown: ["This line changed. The list was refreshed.", "Diese Position hat sich geändert. Die Liste wurde neu geladen."],
+  shopping_write_failed: ["Monsieur Cuisine did not accept the change.", "Monsieur Cuisine hat die Änderung nicht angenommen."],
   copy_target_invalid: ["Choose another to-do list.", "Bitte eine andere To-do-Liste wählen."],
   copy_target_unsupported: ["This list cannot store descriptions. Use a Local To-do list.", "Diese Liste kann keine Beschreibungen speichern. Bitte eine lokale To-do-Liste nutzen."],
 };
@@ -206,6 +210,11 @@ class McRecipePanel extends HTMLElement {
         #ownRecipe>summary{font-size:1.15rem;font-weight:600}
         #groups li::before{content:"•";border:0;inline-size:auto;block-size:auto;border-radius:0}
         #groups li.done::before{content:"✓";background:none}
+        #groups li.tickable::before{content:none}
+        #groups li.tickable label{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;cursor:pointer}
+        #groups li.tickable input{inline-size:22px;block-size:22px;margin:0;flex:none;accent-color:var(--primary-color)}
+        #groups li.tickable input:checked+span{text-decoration:line-through}
+        #groups details>.remove{margin:0 14px 12px}
         @media(min-width:900px){#groups{columns:2 22rem;column-gap:32px}#groups details{break-inside:avoid}}
         #planHead{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 12px;color:color-mix(in srgb,var(--primary-text-color,CanvasText) 85%,transparent)}
         #today:empty{display:none}
@@ -270,6 +279,7 @@ class McRecipePanel extends HTMLElement {
       <div id="copyBox" class="links"><label>${this.t("copyList")} <select id="copyTarget"></select></label>
       <label><input id="copyStaples" type="checkbox"> ${this.t("copyStaples")}</label><button id="copy" type="button">${this.t("copyTo")}</button></div>
       <p id="copyNone" hidden>${this.t("copyNone")}</p>
+      <div class="links"><button id="clearList" type="button" hidden>${this.t("clearList")}</button></div>
       <select id="group" aria-label="${this.t("shopping")}"><option value="categories">${this.t("categories")}</option><option value="recipes">${this.t("recipes")}</option></select>
       <div id="groups"></div></div></section><section id="planPane"><h2 class="sr">${this.t("planner")}</h2><p id="planHead"></p><div id="today"></div><div id="days" aria-live="polite"></div></section></div></fieldset><output id="message" aria-live="polite"></output></main>`;
     this.el("menu").hass = this.ha;
@@ -283,6 +293,7 @@ class McRecipePanel extends HTMLElement {
     });
     this.el("group").onchange = () => this.updateShopping();
     this.el("copy").onclick = () => this.run(() => this.copyList());
+    this.el("clearList").onclick = () => this.confirmTwice(this.el("clearList"), "clearList", () => this.listAction({action:"clear"}));
     this.el("copyTarget").onchange = () => { try { localStorage.setItem("mc.copyTarget", this.el("copyTarget").value); } catch {} };
     this.el("find").onsubmit = e => { e.preventDefault(); this.run(() => this.search(1)); };
     this.el("back").onclick = () => this.run(() => this.search(this.page - 1));
@@ -665,7 +676,7 @@ class McRecipePanel extends HTMLElement {
       const previous = new Map(Array.from(groups.children, el => [el.dataset.key, el.open]));
       const focused = this.shadowRoot.activeElement?.closest("#groups details")?.dataset.key;
       // By category: supermarket aisles, staples and bought items folded away at the end.
-      let source = data[mode].map(group => ({name:group.name || this.t("other"), items:group.items, open:true}));
+      let source = data[mode].map(group => ({name:group.name || this.t("other"), id:group.id, items:group.items, open:true}));
       if (mode === "categories") {
         const aisles = new Map(aisleOrder.map(key => [key, []])), done = [];
         for (const group of data[mode]) for (const item of group.items)
@@ -689,16 +700,33 @@ class McRecipePanel extends HTMLElement {
         section.append(title);
         const list = document.createElement("ul");
         section.append(list);
+        const writable = this.account.write && this.account.list;
         for (const item of group.items) {
           const row = document.createElement("li");
           row.classList.toggle("done", item.done);
-          const status = document.createElement("small");
-          status.className = "sr";
-          status.textContent = this.t(item.done ? "bought" : "needed") + " · ";
           const label = document.createElement("span");
           label.textContent = item.text;
-          row.append(status, label);
+          if (writable && item.uid) {
+            // Ticking writes back to the manufacturer list through the integration's to-do entity.
+            const box = document.createElement("input"), wrap = document.createElement("label");
+            box.type = "checkbox"; box.checked = item.done;
+            box.onchange = () => this.run(() => this.tick(item.uid, box.checked));
+            row.classList.add("tickable");
+            wrap.append(box, label);
+            row.append(wrap);
+          } else {
+            const status = document.createElement("small");
+            status.className = "sr";
+            status.textContent = this.t(item.done ? "bought" : "needed") + " · ";
+            row.append(status, label);
+          }
           list.append(row);
+        }
+        if (writable && mode === "recipes" && group.id) {
+          const remove = document.createElement("button");
+          remove.type = "button"; remove.className = "remove"; remove.textContent = this.t("removeRecipe");
+          remove.onclick = () => this.confirmTwice(remove, "removeRecipe", () => this.listAction({action:"remove_recipe", recipe_item:group.id}));
+          section.append(remove);
         }
         return section;
       });
@@ -715,6 +743,26 @@ class McRecipePanel extends HTMLElement {
         this.shoppingTimer = setTimeout(() => this.updateShopping(), 120000);
     }
   }
+  async tick(uid, done) {
+    try {
+      await this.call({type:"call_service", domain:"todo", service:"update_item",
+        service_data:{entity_id:this.account.list, item:uid, status:done ? "completed" : "needs_action"}});
+    } finally { this.shoppingSnapshot = null; await this.updateShopping(); }
+  }
+  async listAction(data) {
+    try { await this.ws(data.action, {account:this.account.id, ...data}); }
+    finally { this.shoppingSnapshot = null; await this.updateShopping(); }
+  }
+  // Destructive list actions need a second tap within five seconds; no browser dialog.
+  confirmTwice(button, label, action) {
+    if (button.dataset.armed) {
+      clearTimeout(button.disarm); delete button.dataset.armed; button.textContent = this.t(label);
+      this.run(action);
+      return;
+    }
+    button.dataset.armed = "1"; button.textContent = this.t("confirmAgain");
+    button.disarm = setTimeout(() => { delete button.dataset.armed; button.textContent = this.t(label); }, 5000);
+  }
   // To-do lists that can take a copy: create, update and descriptions (Local To-do can, our own list cannot).
   copyTargets() {
     const lists = Object.entries(this.ha.states).filter(([id, state]) => id.startsWith("todo.") &&
@@ -725,6 +773,7 @@ class McRecipePanel extends HTMLElement {
     select.replaceChildren(...lists.map(state => new Option(state.attributes.friendly_name || state.entity_id, state.entity_id)));
     if (lists.some(state => state.entity_id === remembered)) select.value = remembered;
     this.el("copyBox").hidden = !lists.length;
+    this.el("clearList").hidden = !(this.account.write && this.account.list);
     this.el("copyNone").hidden = !!lists.length;
   }
   async copyList() {

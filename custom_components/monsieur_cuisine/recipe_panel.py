@@ -97,7 +97,9 @@ def _journal(hass, entry_id):
 
 @websocket_api.websocket_command({
     vol.Required("type"): COMMAND,
-    vol.Required("action"): vol.In(("accounts", "language_check", "shopping", "planner", "search", "preview", "save", "recover")),
+    vol.Required("action"): vol.In(("accounts", "language_check", "shopping", "planner", "search", "preview", "save", "recover",
+                                     "remove_recipe", "clear")),
+    vol.Optional("recipe_item"): int,
     vol.Optional("account"): str, vol.Optional("query", default=""): vol.All(str, vol.Length(max=200)),
     vol.Optional("include_catalog", default=False): bool,
     vol.Optional("page", default=1): vol.All(int, vol.Range(min=1)),
@@ -112,6 +114,7 @@ async def panel_command(hass, connection, msg):
     if action == "accounts":
         accounts = [{"id": entry.entry_id, "name": entry.title, "region": entry.data.get(CONF_REGION),
                      "write": account_allowed(hass, user, entry.entry_id, POLICY_CONTROL),
+                     "list": er.async_get(hass).async_get_entity_id("todo", DOMAIN, f"{entry.entry_id}_shopping_list"),
                      "devices": _devices(hass, user, entry, loaded[entry.entry_id])}
                     for entry in hass.config_entries.async_entries(DOMAIN)
                     if entry.entry_id in loaded and account_allowed(hass, user, entry.entry_id, POLICY_READ)]
@@ -124,6 +127,25 @@ async def panel_command(hass, connection, msg):
             or not account_allowed(hass, user, account, POLICY_READ)):
         raise Unauthorized
     runtime = loaded[account]
+    if action in ("remove_recipe", "clear"):
+        # Writing the manufacturer list needs control of the account's shopping list entity.
+        entity = er.async_get(hass).async_get_entity_id("todo", DOMAIN, f"{account}_shopping_list")
+        if not user.is_admin and not (entity and user.permissions.check_entity(entity, POLICY_CONTROL)):
+            raise Unauthorized
+        client = runtime["client"]
+        try:
+            if action == "clear":
+                await client.clear_shopping_list()
+            else:
+                listed = ((runtime["account"].data or {}).get("shopping") or {}).get("shoppingListRecipes") or []
+                if msg.get("recipe_item") not in {entry.get("id") for entry in listed}:
+                    raise HomeAssistantError("shopping_item_unknown")
+                await client.remove_shopping_recipe(msg["recipe_item"])
+        except (McApiError, aiohttp.ClientError, TimeoutError) as err:
+            raise HomeAssistantError("shopping_write_failed") from err
+        await runtime["account"].async_request_refresh()
+        connection.send_result(msg["id"], {"done": True})
+        return
     lock, journal = _journal(hass, account)
 
     async def send(data):
@@ -179,9 +201,11 @@ async def panel_command(hass, connection, msg):
             raise HomeAssistantError("shopping_unavailable")
         categories, recipes = shopping_groups(shopping)
         def serialize(groups, with_aisle):
-            return [{"name": name, "items": [{"text": item.summary, "done": item.ticked,
-                                              **({"aisle": aisle(name, item.summary)} if with_aisle else {})}
-                                             for item in items]}
+            return [{"name": name,
+                     **({} if with_aisle else {"id": next((ref[1] for item in items for ref in item.refs if ref[0] == "r"), None)}),
+                     "items": [{"text": item.summary, "done": item.ticked, "uid": item.uid if with_aisle and item.refs else None,
+                                **({"aisle": aisle(name, item.summary)} if with_aisle else {})}
+                               for item in items]}
                     for name, items in groups]
         result = {"categories": serialize(categories, True), "recipes": serialize(recipes, False)}
     elif action == "search":

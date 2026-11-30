@@ -31,6 +31,8 @@ class ShoppingEntry:
     summary: str      # Menge + Einheit + Name, Leeres weggelassen
     ticked: bool
     key: str | None = None  # normalised ingredient name, the identity of a purchase
+    # Rows behind this line for writing back: ("r", list recipe item id, ingredient row id) or ("c", custom item id).
+    refs: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -100,11 +102,14 @@ def shopping_groups(shopping):
     categories = defaultdict(list)
     recipes = []
     rows = []
+    owner = {}
     for entry in shopping.get("shoppingListRecipes") or []:
         recipe = entry.get("recipe") or {}
         ingredients = recipe.get("ingredients") or []
+        for row in ingredients:
+            owner[id(row)] = entry.get("id")
         recipes.append((recipe.get("name") or recipe.get("title") or "", [
-            _single(row, "r") for row in ingredients]))
+            _single(row, "r", entry.get("id")) for row in ingredients]))
         rows.extend(ingredients)
     counts = Counter(_row_uid("r", row.get("id")) for row in rows)
     groups = defaultdict(list)
@@ -126,10 +131,11 @@ def shopping_groups(shopping):
         merged[(category, key if isinstance(key, tuple) or not name else name, ticked)].extend(members)
     groups = merged
     for (category, key, ticked), members in groups.items():
-        item = _single(members[0], "r")
+        item = _single(members[0], "r", owner.get(id(members[0])))
         if len(members) > 1:
+            refs = tuple(ref for row in members for ref in _single(row, "r", owner.get(id(row))).refs)
             item = ShoppingEntry(f"group:{category}:{key}:{int(ticked)}",
-                join_text(_amount_label(members), members[0].get("name")), ticked, item.key)
+                join_text(_amount_label(members), members[0].get("name")), ticked, item.key, refs)
         elif counts[item.uid] > 1:
             item = replace(item, uid=None)
         categories[category].append(item)
@@ -142,11 +148,16 @@ def shopping_groups(shopping):
     return list(categories.items()), recipes
 
 
-def _single(row, kind):
-    return ShoppingEntry(_row_uid(kind, row.get("id")),
+def _single(row, kind, owner=None):
+    row_id = row.get("id")
+    if kind == "c":
+        refs = (("c", row_id),) if row_id is not None else ()
+    else:
+        refs = (("r", owner, row_id),) if owner is not None and row_id is not None else ()
+    return ShoppingEntry(_row_uid(kind, row_id),
                          join_text(row.get("amount"), row.get("unit"), row.get("name") or "?"),
                          _is_ticked(row.get("isTicked")),
-                         " ".join((row.get("name") or "").casefold().split()) or None)
+                         " ".join((row.get("name") or "").casefold().split()) or None, refs)
 
 
 # Supermarket aisle of a shopping line. Staples and packaged goods win over the

@@ -294,6 +294,15 @@
     },
     "copy_target_unsupported": {
       "message": "Diese To-do-Liste kann keine Beschreibungen speichern. Bitte eine lokale To-do-Liste nutzen."
+    },
+    "shopping_item_unknown": {
+      "message": "Diese Position hat sich geändert oder kann nicht zurückgeschrieben werden. Bitte die Liste neu laden."
+    },
+    "shopping_rename_unsupported": {
+      "message": "Positionen der Einkaufsliste lassen sich abhaken, aber nicht umbenennen."
+    },
+    "shopping_delete_recipe_line": {
+      "message": "Eine Rezeptzutat verlässt die Liste mit ihrem Rezept: das Rezept im Monsieur-Cuisine-Panel (Nach Rezept) entfernen."
     }
   }
 }
