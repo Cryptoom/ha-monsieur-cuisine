@@ -680,7 +680,8 @@ class CyprusAccount(IsolatedAsyncioTestCase):
     async def test_recipe_links_reach_only_public_addresses(self):
         from custom_components.monsieur_cuisine.recipe_fetch import check_public
         for host in ("127.0.0.1", "192.168.1.10", "10.0.0.1", "169.254.169.254", "100.64.0.1", "::1", "::ffff:127.0.0.1",
-                     "64:ff9b::7f00:1", "fec0::1", "224.0.0.1", "0.0.0.0", "not-an-address"):
+                     "64:ff9b::7f00:1", "fec0::1", "2002:c0a8:10a::1", "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+                     "224.0.0.1", "0.0.0.0", "not-an-address"):
             self.assertFalse(self.address_allowed(host), host)
         self.assertTrue(self.address_allowed("8.8.8.8"))
         for url in ("http://192.168.1.10/recipe", "ftp://example.com/x", "http://exa mple.com/x"):

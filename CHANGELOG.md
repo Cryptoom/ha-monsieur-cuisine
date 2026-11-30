@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.23
+
+- A gateway error page during the session refresh (HTML or another non-JSON reply) is now a temporary error like any other outage, not an unhandled exception. The refresh error no longer repeats its status in the message.
+- Documentation: the shopping list is no longer described as read-only; the service example uses a public catalogue recipe.
+
 ## 0.9.22
 
 - The panel files are served under a path with the integration version, so browsers load the new panel after an update without a manual cache reload.

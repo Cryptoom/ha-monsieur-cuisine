@@ -126,8 +126,8 @@ class JwtAuth:
             # A refused session (400/401/403) asks for reauthentication; an outage stays a temporary error.
             status = getattr(err, "status", None)
             if status in (None, 400, 401, 403):
-                raise McAuthError(status or 401, None, str(err)) from err
-            raise McApiError(status, None, str(err)) from err
+                raise McAuthError(status or 401, None, "JWT refresh refused") from err
+            raise McApiError(status, None, "JWT refresh failed") from err
         self.jwt = new
         self.access_token = new
         if self._on_refresh:

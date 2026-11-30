@@ -83,8 +83,8 @@ Both are read from the account at a calm interval (every 30 minutes):
 
 - **Shopping list → to-do list.** Two sources in one list: the ingredients of the
   planned recipes and freely added entries. Quantities are taken over as **text**
-  (they may contain fraction glyphs like ½/¼). Read-only for now – checking items
-  off and removing them from Home Assistant will follow (tracked in the issues).
+  (they may contain fraction glyphs like ½/¼). Lines can be ticked off and free
+  items deleted in Home Assistant; the weekly planner stays read-only.
 - **Weekly planner → calendar.** Planned recipes appear as **all-day events** (the
   planner knows only days, no times), with the recipe name as the title and
   link/duration in the description.
@@ -125,14 +125,14 @@ Assistant shows the response in **Recipe request**. On the Cyprus Smart the priv
 - Actual temperature, lid, weight and error code on the MC3.0: **not available
   via the cloud** (checked on the real device, see above) – only locally on the
   device.
-- Checking off the shopping list and creating planner entries: prepared, not yet
-  active.
+- Checking off the shopping list and deleting free items: active through the
+  companion app's routes. Creating planner entries: not yet active.
 
 ### Smart capabilities by region
 
 | Function | Cyprus, English | Germany, German |
 | --- | --- | --- |
-| Open a catalogue or private recipe | Tested on a paired MC Smart, including the cover of a private recipe. | Same HA action and German catalogue locale. A German household device test is pending. |
+| Open a catalogue or private recipe | Tested on a paired MC Smart, including the cover of a private recipe. | Same HA action and German catalogue locale. A test on a German device is pending. |
 | Read cooking progress | Turbo start and stop, a guided recipe step and scale activity observed on the Smart. | Decoder shared with CY. A simultaneous comparison with the German appliance and phone is pending. |
 | Shopping list and weekly planner | Account data available in the HA to-do list and calendar. | German labels supported. Check the local day and completed items against the paired app for this account. |
 | Dim the appliance display | Firmware 3090, appliance app V2.22.0 shows **Brightness**. **Modern / Classic** sets the manual cooking layout. A system-wide dark theme remains unverified. | Check the display settings on the installed firmware. |

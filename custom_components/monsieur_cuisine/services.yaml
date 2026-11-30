@@ -2,7 +2,7 @@ open_recipe_on_smart:
   fields:
     recipe_id:
       required: true
-      example: 10195141
+      example: 57325
       selector:
         number:
           min: 1

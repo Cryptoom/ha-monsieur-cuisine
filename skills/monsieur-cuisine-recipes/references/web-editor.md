@@ -77,7 +77,7 @@ The tested English unit menu offered grams, tablespoons, teaspoons, pinches and 
 
 **Adapted cooking** exposes a temperature slider, separate minute and second fields, a speed slider, and **Turn Left** / **Turn Right**. Read the value printed next to each slider and the active direction. After **Add**, the step summary displays temperature, time, speed and direction. Zero degrees on a chopping step means no heating was requested.
 
-**Roast** exposes temperature and time. The Smart's browning programme controls rotation and speed. Separate the ingredient addition from the programme when the cook needs to fit the lid or change the measuring cup. The soup test produced 4 minutes and 3 minutes at 130 °C in two independent **Roast** steps. Use settings from the particular recipe. [Smart manual, section 12.3](https://manuals.sit-connect.com/public/articlemanual/ac8d0352-2f6c-49dc-80fa-4c7c69527033.pdf#page=69)
+**Roast** exposes temperature and time. The Smart's browning programme controls rotation and speed. Separate the ingredient addition from the programme when the cook needs to fit the lid or change the measuring cup. A test recipe produced 4 minutes and 3 minutes at 130 °C in two independent **Roast** steps. Use settings from the particular recipe. [Smart manual, section 12.3](https://manuals.sit-connect.com/public/articlemanual/ac8d0352-2f6c-49dc-80fa-4c7c69527033.pdf#page=69)
 
 ## Preview and save privately
 

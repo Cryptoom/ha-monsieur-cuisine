@@ -156,11 +156,16 @@ async def refresh_jwt(session: aiohttp.ClientSession, jwt: str) -> str:
                "x-request-id": str(uuid.uuid4())}
     async with session.post(f"{API_BASE}/api/v1/token/refresh",
                             json={"jwt": jwt}, headers=headers) as resp:
-        body = await resp.json(content_type=None)
-    new = body.get("jwt") or (body.get("data") or {}).get("jwt")
+        try:
+            body = await resp.json(content_type=None)
+        except ValueError:
+            # A gateway error page is not JSON; its status still decides between outage and refusal.
+            body = None
+    body = body if isinstance(body, dict) else {}
+    data = body.get("data")
+    new = body.get("jwt") or (data.get("jwt") if isinstance(data, dict) else None)
     if resp.status != 200 or not new:
-        code = body.get("code") if isinstance(body, dict) else None
-        raise McAuthError(f"JWT refresh failed: HTTP {resp.status}, code {code}", resp.status)
+        raise McAuthError(f"JWT refresh failed: HTTP {resp.status}, code {body.get('code')}", resp.status)
     return new
 
 

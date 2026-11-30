@@ -324,8 +324,8 @@ _UNIT_MAP = {
 _AMOUNT = r"(?:\d+\s+)?\d+/\d+|\d+(?:[.,]\d+)?(?:\s*-\s*\d+(?:[.,]\d+)?)?"
 _LINE = re.compile(rf"^\s*(?P<amount>{_AMOUNT})?\s*(?P<unit>[A-Za-zÄÖÜäöüß.]+)?\s+(?P<name>.+?)\s*$")
 _FRACTIONS = str.maketrans({"½": " 1/2", "¼": " 1/4", "¾": " 3/4", "⅓": " 1/3", "⅔": " 2/3", "⅛": " 1/8"})
-# Units of the English manufacturer editor (read on 30 November 2026). The saved
-# recipe 10459141 stores "tbsp" and "tsp" in the unit field.
+# Units of the English manufacturer editor (read on 30 November 2026). A recipe
+# saved in the editor stores "tbsp" and "tsp" in the unit field.
 _EN_UNITS = {"g": "g", "gram": "g", "grams": "g", "tbsp": "tbsp", "tablespoon": "tbsp", "tablespoons": "tbsp",
              "tsp": "tsp", "teaspoon": "tsp", "teaspoons": "tsp", "pinch": "pinch", "pinches": "pinches",
              "punnet": "punnet", "punnets": "punnets"}
