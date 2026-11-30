@@ -50,7 +50,7 @@ class MachineSetting:
     mode:
       "customized" – Manuelles Kochen (time, speed, temperature, clockwise)
       "scale"      – Waage (weight)
-      "roasting"   – Anbraten / Roast (time, temperature); the Smart sets speed and direction
+      "roasting":    Anbraten / Roast (time, temperature); the Smart sets speed and direction
     """
 
     mode: str = "customized"
