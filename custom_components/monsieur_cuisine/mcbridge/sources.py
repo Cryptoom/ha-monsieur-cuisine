@@ -8,7 +8,8 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable
 
-from .models import MAX_RECIPE_DESCRIPTION, MAX_TITLE, Ingredient, IngredientGroup, Recipe
+from .models import (CATEGORIES_EN, COMPLEXITY_EN, MAX_RECIPE_DESCRIPTION, MAX_TITLE, Ingredient,
+                     IngredientGroup, Recipe)
 from .translator import map_ingredient, parse_ingredient_line, translate_step
 
 
@@ -67,6 +68,19 @@ def from_schema_org(data: dict[str, Any], *, language: str = "de-DE") -> Recipe:
         preparation_min=_iso_minutes(data.get("prepTime")) or max(total - cooking, 0) * bool(cooking),
         ready_in_min=total or cooking,
     )
+    if english:
+        # schema.org has no difficulty. The manufacturer requires one and lists Medium second.
+        r.complexity_id = COMPLEXITY_EN["medium"]
+        r.warnings.append("Difficulty is not part of the recipe data. Medium is used.")
+        named = data.get("recipeCategory") or []
+        for name in [named] if isinstance(named, str) else named:
+            key = " ".join(str(name).casefold().replace(" and ", " & ").split())
+            if key in CATEGORIES_EN and CATEGORIES_EN[key] not in r.category_ids:
+                r.category_ids.append(CATEGORIES_EN[key])
+            elif key not in CATEGORIES_EN:
+                r.warnings.append(f"Category not available in the manufacturer editor: {name}")
+        if not r.category_ids:
+            r.warnings.append("No category. Add recipeCategory, for example Soups & stews.")
     if r.preparation_min < 1:
         r.warnings.append("Preparation time missing. Saving privately needs at least 1 minute. Add prepTime to the recipe data."
                           if english else

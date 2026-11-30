@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.5
+
+- English recipes use the difficulty identifiers of the English catalogue. The previous identifier belonged to the German catalogue and the manufacturer answered a private save with HTTP 403, code 40009 "Invalid complexity" (30 November 2026). Imports use Medium and say so in the preview.
+- `recipeCategory` in the recipe data selects a category of the English manufacturer editor, for example `Soups & stews`. The preview reports an unknown or missing category.
+
 ## 0.9.4
 
 - The manufacturer refuses a private recipe whose preparation time is below 1 minute (HTTP 400, code 40004, observed on 30 November 2026). The preview now reports a missing preparation time, and **Save privately with image** stops before any image upload until the recipe data has `prepTime` and `totalTime`.

@@ -13,6 +13,18 @@ DEVICE_MC_SMART = 13  # "MC3.0"
 # Schwierigkeit (complexityId) – bisher nur "Mittel" belegt
 COMPLEXITY_MEDIUM = 99
 
+# The identifiers differ per catalogue language. English values were read from the
+# manufacturer's recipe editor on 30 November 2026. The service answers an
+# identifier of another language with HTTP 403, code 40009 "Invalid complexity".
+COMPLEXITY_EN = {"easy": 22, "medium": 16, "difficult": 20}
+CATEGORIES_EN = {
+    "food processor": 553, "vegan": 572, "vegetarian": 581, "sauces & dips": 218, "soups & stews": 226,
+    "salads": 234, "side dishes": 242, "snacks": 250, "main courses": 258, "baby food": 266, "drinks": 274,
+    "one-pot / all-in-one": 282, "desserts": 306, "baking": 314, "breakfast": 322, "dinner": 330,
+    "starters": 338, "jams & jellies": 346, "german cuisine": 457, "french cuisine": 458,
+    "spanish cuisine": 492, "italian cuisine": 460, "polish cuisine": 461,
+}
+
 # Grenzen aus dem Website-Editor
 MAX_TITLE = 80
 MAX_DESCRIPTION = 240

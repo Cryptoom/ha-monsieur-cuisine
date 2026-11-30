@@ -223,3 +223,23 @@ def test_preparation_time_comes_from_the_source_or_is_reported_missing():
         assert sum("Preparation time missing" in w for w in missing.warnings) == 1
     german = from_schema_org({**base, "totalTime": "PT50M"}, language="de-DE")
     assert sum("Vorbereitungszeit fehlt" in w for w in german.warnings) == 1
+
+
+def test_english_recipes_use_the_english_difficulty_and_category_identifiers():
+    from mcbridge import from_schema_org
+    base = {"name": "Soup", "recipeYield": "2", "prepTime": "PT5M", "totalTime": "PT20M",
+            "recipeIngredient": ["500 g potatoes"], "recipeInstructions": ["Peel the potatoes."]}
+    plain = from_schema_org(base, language="en-US")
+    assert plain.complexity_id == 16 and plain.category_ids == []
+    assert "Difficulty is not part of the recipe data. Medium is used." in plain.warnings
+    assert any(w.startswith("No category.") for w in plain.warnings)
+    soup = from_schema_org({**base, "recipeCategory": "Soups and  Stews"}, language="en-US")
+    assert soup.category_ids == [226] and not any(w.startswith("No category.") for w in soup.warnings)
+    assert build_payload(soup, status="private-publish")["complexityId"] == 16
+    assert build_payload(soup, status="private-publish")["categoryIds"] == [226]
+    several = from_schema_org({**base, "recipeCategory": ["Dinner", "dinner", "Street food"]}, language="en-US")
+    assert several.category_ids == [330]
+    assert "Category not available in the manufacturer editor: Street food" in several.warnings
+    german = from_schema_org({**base, "recipeCategory": "Dinner"}, language="de-DE")
+    assert german.complexity_id == 99 and german.category_ids == []
+    assert not any("Difficulty" in w or "category" in w.casefold() for w in german.warnings)

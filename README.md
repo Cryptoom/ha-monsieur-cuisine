@@ -125,6 +125,7 @@ Pass that ID to update the same draft. Updating a previously private recipe thro
 - “Varoma” is applied as 120 °C – for steaming, pick the “Steam” program instead.
 - Half speeds (e.g. 4.5) are rounded up.
 - Units the Monsieur Cuisine editor doesn’t know (ml, packet, can …) are appended in brackets to the ingredient name.
+- Difficulty is not part of schema.org recipe data. Imports use Medium. English recipes accept `recipeCategory` with a category name of the manufacturer editor. German category identifiers are not mapped yet.
 - A private recipe needs a preparation time and a total time of at least 1 minute. Add `prepTime` to the recipe data when the source has none. The preview reports the gap.
 - Everything detected is a **suggestion** – check it in the recipe before cooking.
 
