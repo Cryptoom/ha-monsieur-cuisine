@@ -197,3 +197,21 @@ def test_refused_favourites_are_not_requested_again_for_ten_minutes(monkeypatch)
     with pytest.raises(module.McApiError):
         asyncio.run(reader.favorite_recipes())
     assert len(calls) == 4
+
+
+def test_companion_route_sends_the_app_headers(monkeypatch):
+    from mcbridge import client as module
+    reader = module.McClient(None, None, language="en-US")
+    seen = []
+
+    async def answer(method, path, **options):
+        seen.append((path, options.get("extra_headers")))
+        if "recipe/details" in path:
+            raise module.McApiError(500, None, "")
+        return {"bookmarks": [{"recipe": {"id": 7}}], "totalPage": 1}
+
+    monkeypatch.setattr(reader, "_request", answer)
+    assert asyncio.run(reader.favorite_recipes()) == [{"id": 7}]
+    assert seen == [("api/v2/bookmarks/recipe/details/page/1/size/12", None),
+                    ("api/v2/bookmarks/details/page/1/size/12",
+                     {"Device-Type": "android", "AppMinorVersion": "10040315"})]

@@ -27,6 +27,9 @@ _LOGGER = logging.getLogger(__name__)
 API_BASE = "https://mc-api.tecpal.com"
 CLIENT_ID = "monsieurcuisineappcompanionclient"
 USER_AGENT = "ha-monsieur-cuisine (inoffiziell)"
+# The Android companion app 1.4.3 (build 10040315) adds these to every request in its
+# OkHttp interceptor; without them its routes answer code 90002 "Invalid request header".
+COMPANION_APP_HEADERS = {"Device-Type": "android", "AppMinorVersion": "10040315"}
 MIN_INTERVAL_S = 1.0
 _DEVICE_COMMAND_PATH = "iot/v1/sendCommand"
 
@@ -138,7 +141,7 @@ class McClient:
 
     async def _request(self, method: str, path: str, *, params: dict | None = None,
                        json: Any = None, retry_auth: bool = True,
-                       command_token: str | None = None) -> Any:
+                       command_token: str | None = None, extra_headers: dict[str, str] | None = None) -> Any:
         wait = MIN_INTERVAL_S - (time.monotonic() - self._last_call)
         if wait > 0:
             await asyncio.sleep(wait)
@@ -149,6 +152,7 @@ class McClient:
             "x-request-id": str(uuid.uuid4()),
             "content-type": "application/json",
             "user-agent": USER_AGENT,
+            **(extra_headers or {}),
         }
         device_command = path == _DEVICE_COMMAND_PATH
         if command_token is not None:
@@ -245,12 +249,13 @@ class McClient:
         if failed and time.monotonic() - failed[0] < 600:
             raise failed[1]
         failure: Exception = ValueError("Unknown bookmarks format")
-        for route in ("api/v2/bookmarks/recipe/details", "api/v2/bookmarks/details"):
+        for route, extra in (("api/v2/bookmarks/recipe/details", None),
+                             ("api/v2/bookmarks/details", COMPANION_APP_HEADERS)):
             rows = []
             page = 1
             try:
                 while True:
-                    data = await self._request("GET", f"{route}/page/{page}/size/12")
+                    data = await self._request("GET", f"{route}/page/{page}/size/12", extra_headers=extra)
                     batch = data.get("bookmarks", data.get("recipes")) if isinstance(data, dict) else None
                     if not isinstance(batch, list):
                         raise ValueError("Unknown bookmarks format")
