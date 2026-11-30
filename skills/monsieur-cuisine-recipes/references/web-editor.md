@@ -1,6 +1,40 @@
 # Personal recipes in the manufacturer editor
 
-This field map was exercised in the English website with a Cyprus account and an MC Smart on 29 November 2026. For a German account, identify each field from its meaning in the current German UI. Bind automation to the visible label, section, ingredient row and current step. The form assigns new input IDs as it renders.
+Bind automation to the visible label, section, ingredient row and current step. The form assigns new input IDs as it renders.
+
+Where each statement comes from:
+
+- **Live website, read only (30 November 2026):** the English and German editor pages `…/en/create-recipe` and `…/de/create-recipe` in a signed-in Cyprus account, with every write request blocked in the browser. Labels, limits, lists and identifiers below.
+- **Live save (29 and 30 November 2026):** the private soup recipe entered by hand and one private test copy imported through Home Assistant, both read back from **My Recipes**.
+- **Local fixture:** the automated tests of the integration. They do not prove what the manufacturer accepts.
+
+## Field map
+
+Entry: **Create recipe** opens **Select device** with MC smart (preselected), MC compact, MC connect and MC plus, then **Create now**. The dialog warns that a later device change supports newer models only. The editor has **Save draft** and **Preview** at the top, four pages in the left list and **Previous** / **Next** below. Changing the page through the list sends nothing to the account.
+
+| English | German | Type and limits |
+| --- | --- | --- |
+| Recipe Info | Rezeptdetails | Page 1 |
+| Recipe Title* | Rezeptname* | Text, up to 86 characters |
+| Description | Kurzbeschreibung | Text, up to 240 characters |
+| Difficulty level*: Easy, Medium, Difficult | Schwierigkeit*: Einfach, Mittel, Schwer | One choice. Identifiers English 22, 16, 20 and German 142, 99, 104 |
+| Serving Size* | Portionsgröße* | Number from 0 plus a unit. English units: serving, servings, glass, glasses, jar, jars, piece, pieces, slice, slices, bottle, bottles |
+| Nutrients (Per Serving): Calories kCal, Protein g, Carbohydrates g, Fat g | Nährwerte (Pro Portion): Brennwert kcal, Eiweiß g, Kohlenhydrate g, Fett g | Optional whole numbers from 0 to 99999 |
+| Category* | Kategorie* | List, see below |
+| Cover photo*, Browse and select a file | Rezeptbild*, Durchsuchen und Datei hochladen | One JPG or PNG, 1560 × 945 pixels or larger, subject in the centre |
+| Time | Zeit* | Page 2 |
+| Preparation | Vorbereitung* | Hours 0 to 99, minutes 0 to 59. A private recipe needs at least 1 minute |
+| Ready In* (preparation plus cooking) | Fertig in* (Vorbereitung und Kochen) | Hours 0 to 300, minutes 0 to 59 |
+| Ingredients, Create Ingredient Group, General Ingredients | Zutaten*, Neue Gruppe erstellen, Allgemeine Zutaten | Page 3. Each row has name, amount and unit |
+| Steps, Add a step | Schritte*, Schritt hinzufügen | Page 4 |
+| Step Title* | Titel* | Text, up to 80 characters |
+| Enable Mode / Scale / Turbo | Automatikprogramm hinzufügen / Waage / Turbo | Switch. Off shows the instructions, on shows the mode list |
+| Instructions* | Anweisung* | Text, up to 240 characters, only without a mode |
+| Close, Add | Schließen, Hinzufügen | Buttons of the step dialog. A column on the right assigns ingredients to the step |
+
+Categories with identifiers, English then German: Food Processor 553 / 554 · Vegan 572 / 579 · Vegetarian 581 / Vegetarisch 588 · Sauces & dips 218 / Saucen & Dips 220 · Soups & stews 226 / Suppen & Eintöpfe 228 · Salads 234 / Salate 236 · Side dishes 242 / Beilagen 244 · Snacks 250 / 252 · Main courses 258 / Hauptgerichte 260 · Baby food 266 / Babynahrung 268 · Drinks 274 / Getränke 276 · One-Pot / All-in-One 282 / 284 · Desserts 306 / 308 · Baking 314 / Backen 316 · Breakfast 322 / Frühstück 324 · Dinner 330 / Abendessen 332 · Starters 338 / Vorspeisen 340 · Jams & jellies 346 / Marmelade & Gelee 348 · German cuisine 457 / Küche Deutsch 471 · French cuisine 458 / Küche Französisch 472 · Spanish cuisine 492 / Küche Spanisch 499 · Italian cuisine 460 / Küche Italienisch 473 · Polish cuisine 461 / Küche Polnisch 498.
+
+Modes, English then German: Solid dough / Fester Teig · Soft dough / Weicher Teig · Liquid dough / Flüssiger Teig · Steam / Dampfgaren · Roast / Anbraten · Scale / Waage · Adapted cooking / Manuelles Kochen · Sous-vide · Slow-cook / Slow Cook · Cook eggs / Eier kochen · Pre-rinse / Vorspülen · Ferment / Fermentieren · Turbo · Cook rice / Reis kochen · Food Processor · Purée / Pürieren · Smoothie. A chosen mode has to be removed with the bin icon before another one can be selected. **Solid dough** asks for a preset time (minutes 0 to 99, seconds 0 to 59) and recommends at least 2 minutes. The fields of **Adapted cooking** and **Roast** are described under Machine steps. The fields of the other modes have not been read yet.
 
 ## Enter or resume
 
@@ -25,4 +59,5 @@ The tested English unit menu offered grams, tablespoons, teaspoons, pinches and 
 
 1. Open **Preview**. Compare the title, cover, appliance, portions, category, times, ingredients and every machine step with the source. Check any optional extra time remains a decision for the cook.
 2. In the narrow preview layout the checkmark at the top right opens **Complete Recipe**. The adjacent icon saves a draft. Select **Save to Private**, verify that this card alone is selected, then click **Confirm and Save** once. Public submission uses the separate **Submit for Approval** card.
+   In the wide layout the same control is the **Complete Recipe** button next to **Save draft**. For a draft, start from **My Recipes**, the menu with three dots on the card and **Edit**.
 3. Wait for **My Recipes** and the **Private** badge. Open the saved card in a fresh page view. Check the title, image, times, ingredient quantities and settings again. The English private detail page exposed a numeric `recipe-id` query parameter. Match the HA result to that same recipe before treating an opening request as successful.

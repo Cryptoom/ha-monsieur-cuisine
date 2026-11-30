@@ -13,6 +13,32 @@ Use the user's connected Monsieur Cuisine account and the kitchen device they se
 2. In Home Assistant, select **Monsieur Cuisine: Send recipe** (`monsieur_cuisine.send_recipe`). Supply either `recipe` or `url`, select the account when needed and turn on `dry_run`. Read the returned title, steps, machine settings and warnings. A single source instruction can become several Smart steps. Check seconds versus minutes, speed, target temperature, left/right rotation and conditional cooking time against the original.
 3. For a requested account import, use the same checked recipe and account. With an existing draft, pass its `recipe_id`. Without an ID, the action creates a draft. If the response is lost, look in **My Recipes** by title before repeating. Updating a previously private recipe through this action returns it to draft.
 
+## Recipe data the import needs
+
+The preview lists every gap as a note. Close each one in the recipe data and request a new preview before saving. These rules come from one private import into a Cyprus account on 30 November 2026.
+
+| Field in the schema.org recipe | What the import does | Why |
+| --- | --- | --- |
+| `prepTime` and `totalTime` (ISO 8601, for example `PT10M`) | Required for **Save privately with image**. With `totalTime` and `cookTime` alone, the preparation time is their difference. | The manufacturer refuses a private recipe with a preparation time below 1 minute (HTTP 400, code 40004). State an estimated preparation time as an estimate. |
+| `recipeCategory` | A category name of the manufacturer editor in the account language, for example `Soups & stews` or `Suppen & Eintöpfe`. Unknown names produce a note. | The editor marks the category as required. [Category names](references/web-editor.md) |
+| Difficulty | Not part of schema.org. The import uses Medium and says so. Change it in the manufacturer editor when the source states another level. | The identifiers differ per language. A German identifier in an English account returns HTTP 403, code 40009. |
+| `HowToStep` with `name` and `text` | The name becomes the step title. When one instruction becomes several steps, the name titles its single machine setting, otherwise its first part. Other parts get a title made from their first sentence. | Read every generated title in the preview. |
+| Machine settings in the text | Write one chain per setting: `25 minutes/100 °C/speed 1/reverse`, `5 seconds/speed 5`. The import turns it into **Adapted cooking**. `Weigh 250 g flour` becomes a **Scale** step. | A conditional instruction such as “if still firm, cook another 3 to 5 minutes” stays text. The cook decides at the appliance. |
+| Browning | Stays a text step with time and temperature. Add a **Roast** step in the manufacturer editor when the cook wants the programme preset. | The import has no verified write format for the Roast mode. |
+| Ingredient units | German: g, El, Tl, Prise, Msp., Stück. English: grams only. Other units go into the name in brackets, for example `medium-hot mustard (tbsp)` with amount `0.5`. | Compare each amount with the source. A quantity written inside the name, such as `Black pepper (⅛ tsp)`, has no amount. |
+
+### Write steps the way official recipes do
+
+One official recipe (Hungarian goulash soup, read on 30 November 2026) has 26 guided steps and shows the house style. One recipe is a narrow base, so treat this as a guide and keep the settings of the particular source.
+
+- One action per step in plain words: “Add the onions to the blender jug.” “Decant and set aside.” “Season to taste with salt and pepper.”
+- Each weighed addition is its own **Scale** step with the target weight.
+- Machine steps stand alone. The measuring beaker gets its own steps: remove it before browning, insert it before cooking.
+- Chopping: 0 °C, 8 seconds, speed 6, turning right. Melting fat: 130 °C, 1 minute, speed 1, turning right.
+- Browning: **Roast** at 130 °C for 2 to 3 minutes after each addition.
+- Cooking food in pieces: 100 °C, speed 1, turning left (reverse). A short final mix: 0 °C, 15 seconds, speed 1, turning left.
+- The same recipe in text form writes `chop for 8 seconds/speed setting 6` and `simmer with the reverse button/40 minutes/speed setting 1/100 °C`.
+
 ## Finish a private recipe
 
 Open the existing draft in the manufacturer's signed-in **My Recipes**. Alternatively, create it in the web editor when the user wants to enter it there. Follow the [tested editor fields and checks](references/web-editor.md) for device selection, quantities, machine modes, cover cropping and private saving. If an account already contains a matching recipe, inspect its ID, status and contents before editing or creating another copy.
@@ -36,8 +62,8 @@ For “Was steht morgen im Wochenplan?”, use the user's Monsieur Cuisine calen
 
 ## Reviewed private import in HA
 
-Use the same workflow in Claude, Codex or a ChatGPT client that already has authorized access to these HA actions. Without that connection, provide a schema.org Recipe JSON for the household to paste into **Recipes → Recipe data (JSON)** in HA. The recipe panel accepts a web link as well.
+Use the same workflow in Claude, Codex or a ChatGPT client that already has authorized access to these HA actions. Without that connection, for example in ChatGPT without HA access, provide a schema.org Recipe JSON with the fields above for the household to paste into **Recipes → Recipe data (JSON)** in HA. **Review changes** shows the preview and its notes there. The recipe panel accepts a web link as well.
 
-Compare the complete original instructions, ingredients, yield, preparation, accessories and machine settings with the preview. Look for ingredients named only in the title, omitted finishing steps and ungrounded temperature, speed or time. Word matching produces review hints and cannot establish culinary correctness. After edits request a new preview. Save a draft or pick an authorized photo, inspect the crop, mark AI-generated artwork where appropriate and choose **Save privately with image**. For an original generated image, obtain the user's provider choice and spending limit first. Keep generation optional. The private import creates a new recipe. After an uncertain response, look up the saved title before another create.
+Compare the complete original instructions, ingredients, yield, preparation, accessories and machine settings with the preview. Look for ingredients named only in the title, omitted finishing steps and ungrounded temperature, speed or time. Word matching produces review hints and cannot establish culinary correctness. After edits request a new preview. Save a draft or pick an authorized photo (JPG or PNG, at least 1560 × 945 pixels), inspect the crop, mark AI-generated artwork where appropriate and choose **Save privately with image**. The panel saves the new recipe twice: the manufacturer keeps a first save as a draft and the second makes it private. The message **Private recipe verified** with the recipe number confirms status, title, both images, ingredients and steps. After **Private recipe verification incomplete**, open **My Recipes**: a recipe that is still a draft can be finished there with **Edit**, **Preview**, **Complete Recipe**, **Save to Private** and **Confirm and Save**. Do not save again from HA. For an original generated image, obtain the user's provider choice and spending limit first. Keep generation optional. The private import creates a new recipe. After an uncertain response, look up the saved title before another create.
 
 For external recipe discovery show sources, language, servings and documented time. The native panel also searches the localized MC catalogue, community recipes and accessible favourites. A favourite can also be an own or catalogue recipe. An unavailable source is shown in the results. No kitchen appliance action is necessary to verify a private recipe save.

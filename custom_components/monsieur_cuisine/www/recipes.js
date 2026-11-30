@@ -125,14 +125,14 @@ class McRecipePanel extends HTMLElement {
         main{max-width:46rem;margin:auto;padding:16px} h1{font-size:1.4rem} h2{font-size:1.15rem}
         fieldset{margin:0;padding:0;border:0;min-width:0} section{padding:16px;margin:12px 0;background:var(--card-background-color);border-radius:12px}
         label,pre,output{display:block;margin:8px 0} select,input:not([type=checkbox]),button{box-sizing:border-box;max-width:100%;min-height:44px;font:inherit;padding:6px 10px}
-        select,input:not([type=checkbox]),button{border-radius:8px;border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 35%,transparent);background:var(--card-background-color,Canvas);color:var(--primary-text-color,CanvasText)}
+        select,input:not([type=checkbox]),button{border-radius:8px;border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 55%,transparent);background:var(--card-background-color,Canvas);color:var(--primary-text-color,CanvasText)}
         button{background:color-mix(in srgb,var(--primary-text-color,CanvasText) 20%,var(--card-background-color,Canvas))}
         input:not([type=checkbox]){width:100%} button{cursor:pointer;margin:3px} button:disabled{cursor:default;opacity:.5}
         #controls:disabled{cursor:progress}
         button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--primary-color,Highlight);outline-offset:2px}
         #open:enabled,#save:enabled,#privateSave:enabled,#views [aria-current=page]{border:2px solid var(--primary-color,Highlight);
           background:color-mix(in srgb,var(--primary-color,Highlight) 40%,var(--card-background-color,Canvas))}
-        #photoTools:has(#privateSave:enabled)~#save:enabled{border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 35%,transparent);
+        #photoTools:has(#privateSave:enabled)~#save:enabled{border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 55%,transparent);
           background:color-mix(in srgb,var(--primary-text-color,CanvasText) 20%,var(--card-background-color,Canvas))}
         #items{display:grid;gap:6px;margin:12px 0} #items button{display:flex;align-items:center;gap:12px;text-align:start}
         #items [aria-pressed=true]{outline:2px solid var(--primary-color);background:color-mix(in srgb,var(--primary-color,Highlight) 28%,var(--card-background-color,Canvas))} img{width:68px;height:52px;object-fit:cover;border-radius:6px;flex:none}
@@ -163,7 +163,7 @@ class McRecipePanel extends HTMLElement {
         #views button{margin:0;flex:1 1 auto;padding-inline:6px;white-space:nowrap}
         #items small{display:block;color:var(--secondary-text-color);margin-top:4px;font-size:15px}
         #message:not(:empty){position:sticky;bottom:12px;z-index:1;margin:12px 0 0;padding:12px 14px;border-radius:8px;
-          border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 35%,transparent);
+          border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 55%,transparent);
           background:color-mix(in srgb,var(--primary-text-color,CanvasText) 20%,var(--card-background-color,Canvas))}
         #content[data-view]:not([data-view="title"]){display:block}
         #content[data-view="title"]>#shoppingPane,#content[data-view="title"]>#planPane,
