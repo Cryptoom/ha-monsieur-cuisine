@@ -121,17 +121,17 @@ async def _copy_shopping(hass: HomeAssistant, call: ServiceCall) -> ServiceRespo
     # The integration's own list is read-only, so the feature check below also refuses it as a target.
     state = hass.states.get(target)
     if state is None or not target.startswith("todo."):
-        raise HomeAssistantError("copy_target_invalid")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="copy_target_invalid")
     needed = (TodoListEntityFeature.CREATE_TODO_ITEM | TodoListEntityFeature.UPDATE_TODO_ITEM
               | TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM)
     if (state.attributes.get("supported_features", 0) & needed) != needed:
-        raise HomeAssistantError("copy_target_unsupported")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="copy_target_unsupported")
     shopping = (account["account"].data or {}).get("shopping")
     if shopping is None:
         raise HomeAssistantError("shopping_unavailable")
     categories, _ = shopping_groups(shopping)
     listing = await hass.services.async_call("todo", "get_items", {"entity_id": target},
-                                             blocking=True, return_response=True)
+                                             blocking=True, return_response=True, context=call.context)
     existing = (listing or {}).get(target, {}).get("items", [])
     labels = AISLE_LABELS["de" if (hass.config.language or "").startswith("de") else "en"]
     plan = plan_copy(entry.entry_id, categories, existing, labels, call.data["include_staples"])
@@ -139,10 +139,11 @@ async def _copy_shopping(hass: HomeAssistant, call: ServiceCall) -> ServiceRespo
         for item in plan.update:
             await hass.services.async_call("todo", "update_item", {
                 "entity_id": target, "item": item["uid"], "rename": item["summary"],
-                "description": item["description"], "status": "needs_action"}, blocking=True)
+                "description": item["description"], "status": "needs_action"}, blocking=True, context=call.context)
         for item in plan.add:
             await hass.services.async_call("todo", "add_item", {
-                "entity_id": target, "item": item["summary"], "description": item["description"]}, blocking=True)
+                "entity_id": target, "item": item["summary"], "description": item["description"]}, blocking=True,
+                context=call.context)
     return {"added": len(plan.add), "updated": len(plan.update), "unchanged": plan.unchanged,
             "skipped_staples": plan.skipped_staples, "problems": plan.problems, "dry_run": call.data[ATTR_DRY_RUN]}
 

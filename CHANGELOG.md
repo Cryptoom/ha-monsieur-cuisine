@@ -2,7 +2,7 @@
 
 ## 0.9.18
 
-- New action **Copy shopping list to a to-do list** (`monsieur_cuisine.copy_shopping_list`) and a matching control on the shopping tab. It copies the open lines, with the panel's totals, into a to-do list that stores descriptions (for example Local To-do). A repeated copy adds nothing twice: a changed quantity updates and reopens the same item, items ticked off in that list stay ticked off, and lines without a clear identity are reported instead of merged. Staples are left out unless requested. `dry_run` reports the result without changing the list.
+- New action **Copy shopping list to a to-do list** (`monsieur_cuisine.copy_shopping_list`) and a matching control on the shopping tab. It copies the open lines, with the panel's totals, into a to-do list that stores descriptions (for example Local To-do). A repeated copy adds nothing twice: only a changed quantity updates and reopens the same item, while names changed and ticks set in that list are kept; the same ingredient under two categories becomes one item, and lines without an ingredient name are reported. Staples are left out unless requested. `dry_run` reports the result without changing the list.
 - The supermarket aisles are now assigned by the integration and shared by the panel and the copy.
 - Recipe skill: carrying the weekly shopping into the household's own list, in Home Assistant or another list.
 

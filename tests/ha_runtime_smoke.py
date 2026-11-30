@@ -570,9 +570,19 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.assertIn(f"monsieur-cuisine:{self.entry.entry_id}:peas", items[0]["description"])
         again = await service(DOMAIN, "copy_shopping_list", data, blocking=True, return_response=True)
         self.assertEqual((again["added"], again["updated"], again["unchanged"]), (0, 0, 1))
+        account = self.runtime[DATA_ACCOUNT]
+        for recipe in self.shopping["shoppingListRecipes"]:
+            for row in recipe["recipe"]["ingredients"]:
+                if row.get("name") == "peas":
+                    row["amount"] = "1"
+        await account.async_refresh()
+        changed = await service(DOMAIN, "copy_shopping_list", data, blocking=True, return_response=True)
+        self.assertEqual((changed["added"], changed["updated"]), (0, 1))
+        self.assertEqual(calls[-1], ("update", "u0", "1 cup peas"))
         self.hass.states.async_set("todo.plain", "0", {"supported_features": 1})
-        with self.assertRaises(HomeAssistantError):
+        with self.assertRaises(HomeAssistantError) as refused:
             await service(DOMAIN, "copy_shopping_list", {"target": "todo.plain"}, blocking=True, return_response=True)
+        self.assertEqual(refused.exception.translation_key, "copy_target_unsupported")
 
     async def test_service_preview_write_and_explicit_account(self):
         service = self.hass.services.async_call

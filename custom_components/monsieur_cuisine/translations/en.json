@@ -288,6 +288,12 @@
     },
     "delivery_unknown": {
       "message": "Delivery is uncertain. Check the display on the Smart."
+    },
+    "copy_target_invalid": {
+      "message": "Choose another to-do list as the target."
+    },
+    "copy_target_unsupported": {
+      "message": "This to-do list cannot store item descriptions. Use a Local To-do list."
     }
   }
 }

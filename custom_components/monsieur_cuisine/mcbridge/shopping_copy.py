@@ -1,9 +1,11 @@
 """Copy the open Monsieur Cuisine shopping lines into another to-do list.
 
-Pure data logic without Home Assistant. Every copied item carries a marker line
-in its description: ``monsieur-cuisine:<account>:<ingredient>``. A repeated copy
-finds its own items by that marker, so it never duplicates them, updates a
-changed quantity and leaves items the household ticked off in that list alone.
+Pure data logic without Home Assistant. Every copied item carries two lines in
+its description: ``monsieur-cuisine:<account>:<ingredient>`` (its identity) and
+``monsieur-cuisine-source:<text>`` (the text last copied). A repeated copy finds
+its own items by the identity, never duplicates them and compares the new text
+with the last copied one, so a household can rename or tick off an item in its
+list and keep that until the quantity actually changes.
 """
 from __future__ import annotations
 
@@ -14,6 +16,7 @@ from .account import AISLE_ORDER, ShoppingEntry, aisle
 
 MARKER = "monsieur-cuisine"
 _MARKER_LINE = re.compile(rf"^{MARKER}:(?P<account>[^:\n]+):(?P<key>[^\n]+)$", re.MULTILINE)
+_SOURCE_LINE = re.compile(rf"^{MARKER}-source:(?P<text>[^\n]*)$", re.MULTILINE)
 
 
 @dataclass
@@ -40,6 +43,7 @@ def plan_copy(account: str, categories: list[tuple[str, list[ShoppingEntry]]],
     """
     plan = CopyPlan()
     wanted: dict[str, tuple[str, str]] = {}
+    # The same ingredient filed under two categories (a recipe line and a free item) is one purchase.
     for category, entries in categories:
         for entry in entries:
             if entry.ticked:
@@ -51,10 +55,12 @@ def plan_copy(account: str, categories: list[tuple[str, list[ShoppingEntry]]],
             if not entry.key:
                 plan.problems.append({"kind": "missing", "text": entry.summary})
                 continue
+            text = " ".join(entry.summary.split())  # one line, so the source line stores it whole
             if entry.key in wanted:
-                plan.problems.append({"kind": "collision", "text": entry.summary})
+                previous, first_aisle = wanted[entry.key]
+                wanted[entry.key] = (f"{previous} + {text}", first_aisle)
                 continue
-            wanted[entry.key] = (entry.summary, where)
+            wanted[entry.key] = (text, where)
 
     mine: dict[str, dict] = {}
     for item in existing:
@@ -69,11 +75,13 @@ def plan_copy(account: str, categories: list[tuple[str, list[ShoppingEntry]]],
 
     names = aisle_names or {}
     for key, (summary, where) in sorted(wanted.items(), key=lambda pair: (AISLE_ORDER.index(pair[1][1]), pair[0])):
-        description = f"{names.get(where, where)}\n{marker(account, key)}"
+        description = f"{names.get(where, where)}\n{marker(account, key)}\n{MARKER}-source:{summary}"
         current = mine.get(key)
         if current is None:
             plan.add.append({"summary": summary, "description": description})
-        elif current.get("summary") != summary:
+            continue
+        copied = _SOURCE_LINE.search(current.get("description") or "")
+        if (copied["text"] if copied else current.get("summary")) != summary:
             plan.update.append({"uid": current["uid"], "summary": summary, "description": description})
         else:
             plan.unchanged += 1

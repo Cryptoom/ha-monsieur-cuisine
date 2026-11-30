@@ -129,8 +129,9 @@ class McRecipePanel extends HTMLElement {
     try { await fn(); }
     catch (err) {
       if (generation === this.generation) {
-        const message = err.message || "";
-        this.message(Object.hasOwn(words, message) ? this.t(message) : this.t("failed") + ". " + message);
+        // Translated service errors carry their key; the panel shows its own text for known keys.
+        const key = Object.hasOwn(words, err.translation_key || "") ? err.translation_key : err.message || "";
+        this.message(Object.hasOwn(words, key) ? this.t(key) : this.t("failed") + ". " + key);
       }
     } finally {
       if (generation === this.generation) {

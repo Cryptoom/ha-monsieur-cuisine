@@ -55,10 +55,33 @@ def test_local_ticks_are_scoped_to_the_selected_list():
 def test_missing_or_colliding_source_id_is_reported():
     week = [("", [entry("? ", None)]), ("Vegetables", [entry("2 onions", "onions")]), ("Other", [entry("1 onions", "onions")])]
     plan = plan_copy("A", week, [])
-    assert [(p["kind"], p["text"]) for p in plan.problems] == [("missing", "? "), ("collision", "1 onions")]
-    assert [a["summary"] for a in plan.add] == ["2 onions"]
+    # A missing identity is reported; the same ingredient in two categories is one purchase.
+    assert [(p["kind"], p["text"]) for p in plan.problems] == [("missing", "? ")]
+    assert [a["summary"] for a in plan.add] == ["2 onions + 1 onions"]
     twice = [{"uid": str(n), "summary": "2 onions", "description": marker("A", "onions")} for n in (1, 2)]
     assert [p["kind"] for p in plan_copy("A", week[1:2], twice).problems] == ["collision"]
+    # A bought line and an open line of the same ingredient are no collision.
+    mixed = [("Vegetables", [entry("2 onions", "onions", ticked=True), entry("1 onions", "onions")])]
+    assert ([a["summary"] for a in plan_copy("A", mixed, []).add], plan_copy("A", mixed, []).problems) == (["1 onions"], [])
+
+
+def test_a_renamed_item_keeps_its_name_until_the_quantity_changes():
+    week = [("Vegetables", [entry("540 g onions", "onions")])]
+    listed = apply(plan_copy("A", week, []), [])
+    listed[0].update(summary="Onions (red ones)", status="completed")
+    kept = plan_copy("A", week, listed)
+    assert (kept.add, kept.update, kept.unchanged) == ([], [], 1)
+    more = plan_copy("A", [("Vegetables", [entry("640 g onions", "onions")])], listed)
+    assert [u["summary"] for u in more.update] == ["640 g onions"]
+    # An item copied before the source line existed falls back to its own title.
+    older = [{"uid": "o", "summary": "Onions", "status": "needs_action", "description": marker("A", "onions")}]
+    assert [u["uid"] for u in plan_copy("A", week, older).update] == ["o"]
+    # A free item with a line break is stored on one line and is not "changed" on the next run.
+    broken = [("", [entry("2 bags\nof onions", "onions")])]
+    once = apply(plan_copy("A", broken, []), [])
+    assert plan_copy("A", broken, once).unchanged == 1
+    # Items without any description are someone else's and stay untouched.
+    assert [a["summary"] for a in plan_copy("A", week, [{"uid": "x", "summary": "540 g onions"}]).add] == ["540 g onions"]
 
 
 def test_staples_stay_out_unless_requested():

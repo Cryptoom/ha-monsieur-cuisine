@@ -288,6 +288,12 @@
     },
     "delivery_unknown": {
       "message": "Die Zustellung ist ungewiss. Prüfe die Anzeige am Smart."
+    },
+    "copy_target_invalid": {
+      "message": "Bitte eine andere To-do-Liste als Ziel wählen."
+    },
+    "copy_target_unsupported": {
+      "message": "Diese To-do-Liste kann keine Beschreibungen speichern. Bitte eine lokale To-do-Liste nutzen."
     }
   }
 }
