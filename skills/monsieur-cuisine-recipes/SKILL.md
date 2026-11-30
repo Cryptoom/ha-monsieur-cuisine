@@ -27,6 +27,12 @@ The preview lists every gap as a note. Close each one in the recipe data and req
 | Browning | Name the programme with exactly one time and one temperature: `use the browning programme for 3 minutes at 130 °C`, `use the roast button for 4 minutes at 130 °C`, German `mit der Anbraten-Taste 3 Minuten bei 130 °C`. The import turns it into a **Roast** step (up to 14 minutes, up to 130 °C). | A conditional, ranged or incomplete instruction stays text and the preview names it. The stored form was read from a recipe saved in the manufacturer editor. |
 | Ingredient units | German: g, El, Tl, Prise, Prisen, Msp., Stück. English: g, tbsp, tsp, pinch, pinches, punnet, punnets. Other units go into the name in brackets, for example `vegetable stock (ml)` with amount `500`. | Compare each amount with the source. A quantity written inside the name, such as `Black pepper (⅛ tsp)`, has no amount. Write `⅛ tsp black pepper` instead. |
 
+### Write for the Smart display
+
+- State each amount and unit where the cook adds the ingredient, including fractions and divided amounts. For example, write “Add 500 g potatoes and 500 ml vegetable stock.” Preserve “to taste” and any total limit across steps. Match quantities to the selected serving variant. Verify each offered variant individually before promising another batch size.
+- Use short sentences and a short action title. Keep lid, measuring cup, fill line, cut size and conditional doneness instructions at the point of use. On a machine step the Smart shows settings, so put any essential addition in its visible title or the preceding text step.
+- When creating a cover, frame the entire dish with 10 to 15 percent clear space on **each** side, measured against the final crop width or height. Use natural surrounding surface as the margin. Check the landscape cover and thumbnail separately. Keep the centre visually quiet enough for white step text over the image.
+
 ### Write steps the way official recipes do
 
 One official recipe (Hungarian goulash soup, read on 30 November 2026) has 26 guided steps and shows the house style. One recipe is a narrow base, so treat this as a guide and keep the settings of the particular source.

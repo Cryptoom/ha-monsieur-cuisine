@@ -13,6 +13,8 @@ const words = {
   privateDone: ["Private recipe verified", "Privates Rezept geprüft"],
   editRecipe: ["Recipe data (JSON)", "Rezeptdaten (JSON)"], recheck: ["Review changes", "Änderungen prüfen"],
   invalid_cover: ["Choose a photo of at least 1560 × 945 pixels, up to 16 MB.", "Wähle ein Foto mit mindestens 1560 × 945 Pixeln und höchstens 16 MB."],
+  web: ["View recipe online", "Rezept im Web ansehen"],
+  favoritesFailed: ["Your favourites could not be loaded.", "Deine Favoriten konnten nicht geladen werden."],
   official: ["MC Official", "MC Original"], community: ["Community", "Community"], catalog: ["Catalogue", "Katalog"],
   favorite: ["Favourite", "Favorit"], missing: ["Unavailable", "Nicht verfügbar"],
   shopping: ["Shopping list", "Einkaufsliste"], categories: ["By category", "Nach Kategorie"],
@@ -128,6 +130,13 @@ class McRecipePanel extends HTMLElement {
         select,input:not([type=checkbox]),button{border-radius:8px;border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 55%,transparent);background:var(--card-background-color,Canvas);color:var(--primary-text-color,CanvasText)}
         button{background:color-mix(in srgb,var(--primary-text-color,CanvasText) 20%,var(--card-background-color,Canvas))}
         input:not([type=checkbox]){width:100%} button{cursor:pointer;margin:3px} button:disabled{cursor:default;opacity:.5}
+        label:has(>select){display:grid;gap:4px;justify-items:start;margin-block:12px}
+        select{appearance:none;padding-inline-end:2.4rem;min-height:44px;
+          background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+          background-position:calc(100% - 17px) center,calc(100% - 12px) center;background-size:5px 5px;background-repeat:no-repeat}
+        #actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 3px 8px}
+        #actions a{display:inline-flex;align-items:center;min-height:44px;color:var(--primary-text-color)}
+        #actions output:empty{display:none}
         #controls:disabled{cursor:progress}
         button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--primary-text-color,CanvasText);outline-offset:2px}
         #open:enabled,#save:enabled,#privateSave:enabled,#views [aria-current=page]{border:2px solid color-mix(in srgb,var(--primary-color,Highlight) 60%,var(--primary-text-color,CanvasText));
@@ -183,7 +192,7 @@ class McRecipePanel extends HTMLElement {
       <label><input id="switch" type="checkbox"> ${this.t("switch")}</label>
       <form id="find"><label>${this.t("query")}<input id="query" maxlength="200" type="search"></label><button>${this.t("search")}</button></form>
       <output id="count" aria-live="polite"></output><div id="items"></div><button id="back">${this.t("back")}</button><button id="more">${this.t("more")}</button>
-      <div><button id="open">${this.t("open")}</button></div><output id="status" aria-live="polite"></output></section>
+      <div id="actions" hidden><button id="open">${this.t("open")}</button><a id="web" target="_blank" rel="noopener noreferrer">${this.t("web")} ↗</a><output id="status" aria-live="polite"></output></div></section>
       <section><form id="import"><label>${this.t("link")}<input type="url" required id="url"></label><button>${this.t("preview")}</button></form>
       <details id="edit"><summary>${this.t("editRecipe")}</summary><textarea id="json" aria-label="${this.t("editRecipe")}" rows="8" style="box-sizing:border-box;width:100%"></textarea><button id="recheck">${this.t("recheck")}</button></details>
       <pre id="preview"></pre><div id="photoTools" hidden><label>${this.t("photo")}<input id="photo" type="file" accept="image/*"></label>
@@ -314,6 +323,8 @@ class McRecipePanel extends HTMLElement {
     this.el("groups").replaceChildren();
     if (this.account) this.show(this.view() || "title", true);
     this.clearPreview();
+    this.el("items").after(this.el("actions"));
+    this.el("actions").hidden = true;
     for (const id of ["items","status","pending"]) this.el(id).replaceChildren();
     this.el("compare").hidden = this.el("reviewed").hidden = true;
     this.el("json").value = this.el("url").value = this.el("query").value = "";
@@ -338,8 +349,13 @@ class McRecipePanel extends HTMLElement {
     this.el("back").hidden = page === 1;
     this.el("more").hidden = !(result.has_more ?? (page * 30 < result.total));
     const items = this.el("items");
+    const actions = this.el("actions");
+    items.after(actions);
+    actions.hidden = true;
     items.replaceChildren();
-    this.el("count").textContent = this.t("found") + ": " + result.items.length + ((result.incomplete || []).length ? " · " + this.t("missing") + ": " + result.incomplete.map(key => this.t(key)).join(", ") : "");
+    const notes = (result.incomplete || []).map(source => source === "favorite"
+      ? this.t("favoritesFailed") : this.t("missing") + ": " + this.t(source));
+    this.el("count").textContent = [this.t("found") + ": " + result.items.length, ...notes].join(" · ");
     if (!result.items.length) items.textContent = this.t("empty");
     this.pending = result.pending;
     for (const recipe of result.items) {
@@ -365,7 +381,19 @@ class McRecipePanel extends HTMLElement {
       button.setAttribute("aria-pressed", "false");
       button.onclick = () => {
         items.querySelector('[aria-pressed=true]')?.setAttribute("aria-pressed", "false");
-        button.setAttribute("aria-pressed", "true"); this.selected = recipe; this.status();
+        button.setAttribute("aria-pressed", "true");
+        this.selected = recipe;
+        const lang = this.account.region === "DE" ? "de" : "en";
+        const ownUrl = recipe.source === "own" && /^\d+$/.test(String(recipe.id))
+          ? `https://www.monsieur-cuisine.com/${lang}/preview-recipe?recipe-id=${recipe.id}` : "";
+        const url = ownUrl || recipe.web_url;
+        const link = this.el("web");
+        link.hidden = !(typeof url === "string" && /^https:\/\/www\.monsieur-cuisine\.com\//.test(url) && !/\/null\/?$/.test(url));
+        if (link.hidden) link.removeAttribute("href");
+        else link.href = url;
+        button.after(actions);
+        actions.hidden = false;
+        this.status();
       };
       items.append(button);
     }

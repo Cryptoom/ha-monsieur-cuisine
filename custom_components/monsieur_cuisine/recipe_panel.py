@@ -83,7 +83,7 @@ def _summary(recipe, source='own'):
             "serving": size.get("amount") if isinstance(size, dict) else None,
             "unit": size.get("servingUnit") if isinstance(size, dict) else None,
             "id": recipe.get("id"), "title": recipe.get("title") or recipe.get("name"),
-            "image": image,
+            "image": image, "web_url": recipe.get("url"),
             "status": recipe.get("status")}
 
 
@@ -205,7 +205,7 @@ async def panel_command(hass, connection, msg):
                 title = search_key(item["title"] or "")
                 if item["id"] and all(word in title for word in needle.split()):
                     existing = matched.setdefault(str(item["id"]), item)
-                    for field in ("image", "duration", "serving", "unit"):
+                    for field in ("image", "duration", "serving", "unit", "web_url"):
                         if not existing.get(field):
                             existing[field] = item.get(field)
             ordered = sorted(matched.values(), key=lambda item: (
@@ -236,6 +236,8 @@ async def panel_command(hass, connection, msg):
                     kind = {"member": "community", "official": "official"}.get(r.get("source"), "catalog")
                     if rid in matched:
                         matched[rid]["catalog_source"] = kind
+                        if not matched[rid].get("web_url"):
+                            matched[rid]["web_url"] = r.get("url")
                     else:
                         items.append(_summary(r, kind))
                 has_more = page < catalog["totalPage"]

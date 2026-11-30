@@ -40,7 +40,7 @@ for (const language of ["en", "de"]) {
             categories:[{name:"Vegetables",items:[{text:"540 g onions",done:false}]}],
             recipes:[{name:"Classic lángos",items:[{text:"100 g milk",done:false}]}]};
           if (req.action === "search" && window.unfinished) return {items:[], total:0, pending:{title:"Brot", token:"t"}};
-          if (req.action === "search") return {items:[...(req.account === "A" ? [{id:2,title:"Pumpkin soup",source:"shopping",duration:35}] : []),{id:3,title:req.account === "A" ? "Soup" : "Brot",
+          if (req.action === "search") return {items:[...(req.account === "A" ? [{id:2,title:"Pumpkin soup",source:"shopping",web_url:"https://www.monsieur-cuisine.com/en/recipe/pumpkin-soup",duration:35}] : []),{id:3,title:req.account === "A" ? "Soup" : "Brot",
             status:"private-publish",image:"https://fixture.invalid/photo"}],total:req.account === "A" ? 2 : 1};
           if (req.action === "preview") return {preview:"Soup: mix", token:"frozen"};
           if (req.type === "call_service") return new Promise(resolve => {
@@ -93,7 +93,11 @@ for (const language of ["en", "de"]) {
     assert.match(await el("items").locator("small").first().textContent(), /35 min/);
     await el("query").fill("soup");
     await el("find").getByRole("button").click();
-    await el("items").getByRole("button").nth(1).click();
+    await el("items").locator("button[aria-pressed]").first().click();
+    assert.equal(await el("web").getAttribute("target"), "_blank");
+    assert.equal(await el("web").getAttribute("href"), "https://www.monsieur-cuisine.com/en/recipe/pumpkin-soup");
+    assert.equal(await page.locator("[aria-pressed=true] + #actions").isVisible(), true);
+    await el("items").locator("button[aria-pressed]").nth(1).click();
     assert.equal(await el("open").isDisabled(), true);
     await page.locator("[data-page=shopping]").click();
     await el("groups").getByText("540 g onions", {exact:false}).waitFor();
