@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.22
+
+- The panel files are served under a path with the integration version, so browsers load the new panel after an update without a manual cache reload.
+
 ## 0.9.21
 
 - Today's dish: the duration sits under the title, the ready-time choice stands beside its label with the start time next to it. Today's day card shows picture, title and time like the others and, in place of the buttons, when to start. Buttons of all day cards line up at the bottom.
