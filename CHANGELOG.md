@@ -2,8 +2,8 @@
 
 ## 0.9.20
 
-- Recipe links reach only public websites: addresses in the home network are refused, also after a redirect (at most three, each checked). Recipe pages are parsed outside Home Assistant's event loop and limited to 300 ingredients and 300 steps; unreadable recipe data and an incomplete private save give a clear message instead of an error trace.
-- A refused session refresh now starts Home Assistant's reauthentication. The sign-in callback compares its token in constant time and error messages no longer contain response bodies.
+- Recipe links reach only public websites: addresses in the home network are refused, also after a redirect (at most three, each checked) and in the connection's own name resolution. Recipe pages are parsed outside Home Assistant's event loop and limited to 300 ingredients and 300 steps; unreadable recipe data and an incomplete private save give a clear message instead of an error trace.
+- A refused session refresh now starts Home Assistant's reauthentication; a temporary outage of the service does not. The sign-in callback compares its token in constant time and error messages no longer contain response bodies.
 - The recipe search reads at most ten pages of own recipes, the weekly planner calendar at most 400 days per request. A failed setup stops the live connection again. Two copies of the shopping list into the same to-do list run one after the other. More error messages are translated.
 
 ## 0.9.19
