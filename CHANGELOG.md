@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.20
+
+- Recipe links reach only public websites: addresses in the home network are refused, also after a redirect (at most three, each checked). Recipe pages are parsed outside Home Assistant's event loop and limited to 300 ingredients and 300 steps; unreadable recipe data and an incomplete private save give a clear message instead of an error trace.
+- A refused session refresh now starts Home Assistant's reauthentication. The sign-in callback compares its token in constant time and error messages no longer contain response bodies.
+- The recipe search reads at most ten pages of own recipes, the weekly planner calendar at most 400 days per request. A failed setup stops the live connection again. Two copies of the shopping list into the same to-do list run one after the other. More error messages are translated.
+
 ## 0.9.19
 
 - The Monsieur Cuisine shopping list can be edited from Home Assistant through the companion app's routes (Android app 1.4.3): ticking a line in the to-do list or on the panel's shopping tab writes it back (a summed line ticks all its rows), free items can be deleted, a recipe can be removed from the list in the **By recipe** view, and **Clear shopping list** empties it. Removing and clearing need a second tap. A single recipe ingredient cannot be deleted on its own, as in the app; Home Assistant says so, and "Clear completed" in the to-do card therefore works only when all ticked lines are free items. Clearing applies only to the list as shown; a newer list is reloaded instead.
