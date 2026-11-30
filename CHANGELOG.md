@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.14
+
+- Shopping list: tinned or puréed goods, stock and sauces go to Pantry and spice forms such as "paprika, sweet" to "Probably at home", even when the manufacturer files them under vegetables. The start view shows only the weekday for planned dishes.
+
 ## 0.9.13
 
 - Recipe tab start view: without a search word it shows this week's planned dishes ("This week", with weekday) above your own recipes ("My recipes"), each ready to select for the Smart. The search field shows example words.

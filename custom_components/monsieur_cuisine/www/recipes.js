@@ -61,8 +61,8 @@ const words = {
 
 // Aisle for a shopping line: manufacturer category first, then words in the line (EN and DE).
 const aisleWords = [
-  ["staples", /\b(salt|salz|pepper,? (black|white|ground)|(black|white|ground) pepper|pfeffer|sugar|zucker|(olive|vegetable|sunflower|rapeseed|cooking) oil|öl\b|vinegar|essig|water|wasser|dried|getrocknet|oregano|thyme|thymian|marjoram|majoran|cumin|kreuzkümmel|nutmeg|muskat|cinnamon|zimt|bay lea|lorbeer|paprika powder|paprikapulver|curry powder|currypulver|chilli flakes|spice|gewürz)/i],
-  ["pantry", /\b(stock|broth|brühe|tin\b|jar\b|dose\b|canned|coconut milk|kokosmilch|paste|sauce|soße)/i],
+  ["staples", /\b(salt|salz|pepper,? (black|white|ground)|(black|white|ground) pepper|pfeffer|sugar|zucker|(olive|vegetable|sunflower|rapeseed|cooking) oil|öl\b|vinegar|essig|water|wasser|dried|getrocknet|oregano|thyme|thymian|marjoram|majoran|cumin|kreuzkümmel|nutmeg|muskat|cinnamon|zimt|bay lea|lorbeer|paprika powder|paprika, (sweet|hot|smoked)|paprikapulver|edelsüß|curry powder|currypulver|chilli flakes|spice|gewürz)/i],
+  ["pantry", /\b(stock|broth|brühe|tin\b|jar\b|dose\b|canned|coconut milk|kokosmilch|paste|purée|puree|passata|sauce|soße)/i],
   ["meat", /\b(beef|pork|chicken|poultry|turkey|lamb|bacon|ham|mince|sausage|frankfurter|wiener|goulash|fish|salmon|cod|tuna|prawn|shrimp|rind|schwein|hähnchen|huhn|pute|speck|schinken|hack|wurst|würstchen|gulasch|fisch|lachs)/i],
   ["dairy", /\b(milk|butter|cream|crème|creme|cheese|gouda|parmesan|mozzarella|feta|yogh?urt|quark|egg|milch|sahne|käse|joghurt|ei\b|eier)/i],
   ["bakery", /\b(bread|roll|toast|baguette|brot|brötchen)/i],
@@ -76,8 +76,8 @@ const aisleCategories = [
 ];
 const aisleOrder = ["produce", "meat", "dairy", "bakery", "pantry", "other", "staples"];
 function aisle(category, text) {
-  const staple = aisleWords[0][1].test(text);
-  if (staple) return "staples";
+  // Staples and packaged goods win over the manufacturer's category (tinned tomatoes are not fresh vegetables).
+  for (const [key, pattern] of aisleWords.slice(0, 2)) if (pattern.test(text)) return key;
   for (const [key, pattern] of aisleCategories) if (category && pattern.test(category)) return key;
   for (const [key, pattern] of aisleWords) if (pattern.test(text)) return key;
   return "other";
@@ -593,7 +593,8 @@ class McRecipePanel extends HTMLElement {
       }
       const details = document.createElement("span"), title = document.createElement("strong"), meta = document.createElement("small");
       title.textContent = recipe.title;
-      const fields = [this.t(recipe.source || "own")];
+      // Under "This week" the weekday replaces the source label.
+      const fields = recipe.day && !terms.length ? [] : [this.t(recipe.source || "own")];
       if (recipe.catalog_source && recipe.catalog_source !== recipe.source) fields.push(this.t(recipe.catalog_source));
       if (recipe.favorite && recipe.source !== "favorite") fields.push(this.t("favorite"));
       if (recipe.day) fields.unshift(new Date(recipe.day + "T12:00:00").toLocaleDateString(this.ha.language, {weekday:"long"}));
