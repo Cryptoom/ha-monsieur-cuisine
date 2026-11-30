@@ -4,7 +4,7 @@ const copy = {
   en: {
     title: "Pair your Monsieur Cuisine Smart",
     help: "On the Smart, open Settings → Connections. Centre the whole QR code in the photo, including its white border, and tap Use Photo.",
-    camera: "Scan the QR code", working: "Checking the QR code…",
+    live: "Scan live", stop: "Stop camera", denied: "Camera unavailable. Take a photo instead.", camera: "Scan a photo", working: "Checking the QR code…",
     success: "Your Smart is paired with Home Assistant.",
     bad: "No QR code was found in the photo. Move closer and keep the whole white border in view.",
     format: "The QR code was read, but Home Assistant could not recognise its pairing format.",
@@ -18,7 +18,7 @@ const copy = {
   de: {
     title: "Monsieur Cuisine Smart koppeln",
     help: "Öffne am Smart Einstellungen → Verbindungen. Fotografiere den ganzen QR-Code mittig mit seinem weißen Rand und tippe auf Foto verwenden.",
-    camera: "QR-Code scannen", working: "QR-Code wird geprüft…",
+    live: "Live scannen", stop: "Kamera schließen", denied: "Kamera nicht verfügbar. Verwende die Fotofunktion.", camera: "Foto scannen", working: "QR-Code wird geprüft…",
     success: "Dein Smart ist mit Home Assistant gekoppelt.",
     bad: "Im Foto wurde kein QR-Code erkannt. Gehe näher heran und lass den ganzen weißen Rand im Bild.",
     format: "Der QR-Code wurde gelesen. Home Assistant konnte sein Kopplungsformat nicht erkennen.",
@@ -60,22 +60,40 @@ async function readCode(file) {
       }
     }
     const width = image.naturalWidth, height = image.naturalHeight;
-    const centre = Math.min(width, height, 1600);
     const context = canvas.getContext("2d", { willReadFrequently: true });
-    // The centre crop preserves the modules of a small, dense code in a large phone photo.
-    for (const [w, h] of [[width, height], [centre, centre]]) {
-      const ratio = Math.min(1, 1600 / Math.max(w, h));
+    const decode = (x, y, w, h, limit) => {
+      const ratio = Math.min(1, limit / Math.max(w, h));
       canvas.width = Math.max(1, Math.round(w * ratio));
       canvas.height = Math.max(1, Math.round(h * ratio));
-      context.drawImage(image, (width - w) / 2, (height - h) / 2, w, h, 0, 0, canvas.width, canvas.height);
-      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-      const result = globalThis.jsQR(pixels.data, pixels.width, pixels.height);
-      if (result?.data) return result.data;
+      context.drawImage(image, x, y, w, h, 0, 0, canvas.width, canvas.height);
+      return decodeCanvas(context);
+    };
+    const full = decode(0, 0, width, height, 1800);
+    if (full) return full;
+    // Preserve fine modules outside the centre of a high-resolution camera photo.
+    // Overlap adjacent tiles so a QR crossing a tile boundary is still complete.
+    const side = Math.min(1600, width, height);
+    const origins = span => {
+      const count = Math.ceil((span - side) / (side * 0.65));
+      return Array.from({length: count + 1}, (_, i) => count ? Math.round(i * (span - side) / count) : 0);
+    };
+    const tiles = origins(width).flatMap(x => origins(height).map(y => [x, y]));
+    const distance = ([x, y]) => Math.hypot(x + side / 2 - width / 2, y + side / 2 - height / 2);
+    for (const [x, y] of tiles.sort((a, b) => distance(a) - distance(b))) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+      const code = decode(x, y, side, side, side);
+      if (code) return code;
     }
   } finally {
     canvas.width = canvas.height = 1;
     URL.revokeObjectURL(url);
   }
+}
+
+function decodeCanvas(context) {
+  const {width, height} = context.canvas;
+  const pixels = context.getImageData(0, 0, width, height);
+  return globalThis.jsQR(pixels.data, width, height)?.data;
 }
 
 class SmartPairingPanel extends HTMLElement {
@@ -100,14 +118,14 @@ class SmartPairingPanel extends HTMLElement {
         h1 { font-size:1.5rem; } p { line-height:1.5; }
         button { font:inherit; padding:12px 20px; border:0; border-radius:8px;
                  background:var(--primary-color); color:var(--text-primary-color, white); cursor:pointer; }
-        button:disabled { opacity:.6; } a { color:var(--primary-color); }
+        video { width:100%; max-height:48vh; margin:.6rem 0; } [hidden] { display:none !important; } button:disabled { opacity:.6; } a { color:var(--primary-color); }
         details { margin-top:1rem; } summary { cursor:pointer; }
         label { display:block; margin:1rem 0 .35rem; }
         input[type=password] { box-sizing:border-box; width:100%; padding:.5rem; font:inherit; }
         details button { margin-top:.6rem; }
       </style>
       <main><h1></h1><p class="help"></p><input hidden type="file" accept="image/*" capture="environment">
-      <button type="button" class="camera" disabled></button>
+      <video hidden muted playsinline></video><button type="button" class="live" hidden disabled></button> <button type="button" class="camera" disabled></button>
       <details><summary></summary><form autocomplete="off">
       <label for="qr-text"></label><input id="qr-text" type="password" autocomplete="off"
         autocapitalize="off" spellcheck="false" maxlength="8192" required>
@@ -139,6 +157,11 @@ class SmartPairingPanel extends HTMLElement {
       input.value = "";
       if (file) await this.scan(file);
     };
+    this.live = root.querySelector(".live");
+    this.video = root.querySelector("video");
+    this.live.hidden = !(globalThis.isSecureContext && navigator.mediaDevices?.getUserMedia);
+    this.live.textContent = this.text.live;
+    this.live.onclick = () => this.liveSession ? this.stopLive() : this.startLive();
     this.prepare();
   }
 
@@ -158,15 +181,61 @@ class SmartPairingPanel extends HTMLElement {
         throw new Error("No matching pairing dialog");
       }
       this.resource = "config/config_entries/options/flow/" + flow.flow_id;
-      this.button.disabled = this.submit.disabled = false;
+      this.live.disabled = this.button.disabled = this.submit.disabled = false;
     } catch {
       this.message.textContent = this.text.unavailable;
     }
   }
 
+  disconnectedCallback() { this.stopLive(); }
+
+  stopLive() {
+    const session = this.liveSession;
+    this.liveSession = null;
+    if (!session) return;
+    document.removeEventListener("visibilitychange", session.visibility);
+    session.stream?.getTracks().forEach(track => track.stop());
+    this.video.srcObject = null;
+    this.video.hidden = true;
+    this.live.textContent = this.text.live;
+  }
+
+  async startLive() {
+    const session = {};
+    this.liveSession = session;
+    this.live.textContent = this.text.stop;
+    session.visibility = () => { if (document.hidden) this.stopLive(); };
+    document.addEventListener("visibilitychange", session.visibility);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({audio:false,
+        video:{facingMode:{ideal:"environment"}, width:{ideal:1920}, height:{ideal:1080}}});
+      if (this.liveSession !== session) { stream.getTracks().forEach(track => track.stop()); return; }
+      session.stream = stream;
+      this.video.srcObject = stream;
+      this.video.hidden = false;
+      await this.video.play();
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d", {willReadFrequently:true});
+      while (this.liveSession === session) {
+        if (this.video.readyState >= 2 && this.video.videoWidth) {
+          const ratio = Math.min(1, 1440 / Math.max(this.video.videoWidth, this.video.videoHeight));
+          canvas.width = Math.round(this.video.videoWidth * ratio);
+          canvas.height = Math.round(this.video.videoHeight * ratio);
+          ctx.drawImage(this.video, 0, 0, canvas.width, canvas.height);
+          const code = decodeCanvas(ctx);
+          if (code) { this.stopLive(); await this.scan(code); return; }
+        }
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+    } catch {
+      if (this.liveSession === session) { this.stopLive(); this.message.textContent = this.text.denied; }
+    }
+  }
+
   async scan(source) {
     if (this.button.disabled) return;
-    this.button.disabled = this.submit.disabled = true;
+    this.stopLive();
+    this.live.disabled = this.button.disabled = this.submit.disabled = true;
     this.message.textContent = this.text.working;
     let sent = false;
     try {
@@ -184,7 +253,7 @@ class SmartPairingPanel extends HTMLElement {
     } catch {
       this.message.textContent = sent ? this.text.uncertain : this.text.bad;
     }
-    this.button.disabled = this.submit.disabled = false;
+    this.live.disabled = this.button.disabled = this.submit.disabled = false;
   }
 }
 

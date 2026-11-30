@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.8
+
+- Pairing photos are searched in overlapping full-detail regions. Compatible secure browsers can scan directly from the rear camera.
+
 ## 0.9.7
 
 - A browning instruction with one time and one temperature becomes a **Roast** step, for example “use the browning programme for 3 minutes at 130 °C”. The step uses the form the manufacturer editor stores (up to 14 minutes, up to 130 °C). A conditional or incomplete instruction stays text and the preview says why.
