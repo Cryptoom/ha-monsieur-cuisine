@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.2
+
+- **Back** in the shopping list and the weekly planner opens the recipe search at `/mc-recipes` with the Recipes tab active. The query and the selected recipe stay in place.
+- The shopping list and weekly planner have their own addresses (`/mc-recipes/shopping`, `/mc-recipes/planner`). A direct visit or a reload shows the same view, and the browser's Back button walks the views you visited.
+
+## 0.9.1
+
+- Read recipe favourites through the website route.
+
 ## 0.9.0
 
 - Search the localized catalogue and account bookmarks alongside household recipes. Distinguish official and community sources and display favourites.

@@ -1,6 +1,8 @@
 import "./kitchen.js";
 import {prepareCover} from "./cover.js";
 
+const base = "/mc-recipes";
+
 const words = {
   planner: ["Weekly planner", "Wochenplan"], own: ["Own recipe", "Eigenes Rezept"],
   found: ["Results", "Treffer"], planEmpty: ["No planned recipes in the next 30 days.", "Keine geplanten Rezepte in den nächsten 30 Tagen."],
@@ -188,9 +190,9 @@ class McRecipePanel extends HTMLElement {
       this.el("switch").checked = false;
       this.status(); };
     this.el("views").querySelectorAll("[data-page]").forEach(button => {
-      button.onclick = () => this.navigate(button.dataset.page);
+      button.onclick = () => this.go(button.dataset.page);
     });
-    this.el("return").onclick = () => this.navigate(this.routeStack.pop() || "title", true);
+    this.el("return").onclick = () => this.go("title");
     this.el("shopping").ontoggle = () => this.updateShopping();
     this.el("group").onchange = () => this.updateShopping();
     this.el("find").onsubmit = e => { e.preventDefault(); this.run(() => this.search(1)); };
@@ -222,20 +224,35 @@ class McRecipePanel extends HTMLElement {
       await this.search(1);
     });
   }
-  navigate(page, returning = false) {
-    const content = this.el("content"), previous = content.dataset.view;
-    const scroll = this.scrollContainer();
-    if (previous !== page) {
-      this.positions[previous] = scroll.scrollTop;
-      if (!returning) this.routeStack.push(previous);
+  // The address selects the view: /mc-recipes, /mc-recipes/shopping, /mc-recipes/planner.
+  view() {
+    const path = location.pathname;
+    if (path !== base && !path.startsWith(base + "/")) return null;
+    const page = path.slice(base.length + 1).replace(/\/+$/, "");
+    return ["shopping","planner"].includes(page) ? page : "title";
+  }
+  go(page) {
+    const path = page === "title" ? base : base + "/" + page;
+    if (location.pathname !== path) {
+      history.pushState(null, "", path);
+      window.dispatchEvent(new CustomEvent("location-changed", {detail:{replace:false}}));
     }
+    this.show(page);
+  }
+  show(page, reload = false) {
+    const content = this.el("content"), previous = content.dataset.view;
+    if (previous === page && !reload) return;
+    const scroll = this.scrollContainer();
+    if (previous !== page) this.positions[previous] = scroll.scrollTop;
     content.dataset.view = page;
     for (const button of this.el("views").querySelectorAll("[data-page]")) {
       if (button.dataset.page === page) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     }
-    this.el("return").hidden = !this.routeStack.length;
-    this.el("shopping").open = page === "shopping";
+    this.el("return").hidden = page === "title";
+    const list = this.el("shopping"), listed = list.open;
+    list.open = page === "shopping";
+    if (listed && list.open) this.updateShopping();
     if (page === "planner") this.loadPlanner();
     scroll.scrollTop = this.positions[page] || 0;
   }
@@ -278,14 +295,12 @@ class McRecipePanel extends HTMLElement {
   async changeAccount() {
     this.account = this.accounts.find(a => a.id === this.el("account").value);
     this.pending = this.selected = this.attempt = null;
-    this.routeStack = [];
     this.positions = {};
-    this.el("content").dataset.view = "title";
     this.el("views").hidden = !this.account;
     this.el("days").replaceChildren();
-    this.navigate("title");
     this.shoppingSnapshot = null;
     this.el("groups").replaceChildren();
+    if (this.account) this.show(this.view() || "title", true);
     this.clearPreview();
     for (const id of ["items","status","pending"]) this.el(id).replaceChildren();
     this.el("compare").hidden = this.el("reviewed").hidden = true;
@@ -347,7 +362,17 @@ class McRecipePanel extends HTMLElement {
     this.el("save").hidden = !this.previewToken || !!this.pending || !this.account.write;
     this.status();
   }
-  disconnectedCallback() { clearTimeout(this.shoppingTimer); }
+  connectedCallback() {
+    if (this.view() === "title" && location.pathname !== base) history.replaceState(history.state, "", base);
+    this.located = () => { const page = this.view(); if (page && this.account) this.show(page); };
+    window.addEventListener("popstate", this.located);
+    window.addEventListener("location-changed", this.located);
+  }
+  disconnectedCallback() {
+    clearTimeout(this.shoppingTimer);
+    window.removeEventListener("popstate", this.located);
+    window.removeEventListener("location-changed", this.located);
+  }
   async updateShopping() {
     clearTimeout(this.shoppingTimer);
     const request = this.shoppingRequest = Symbol();

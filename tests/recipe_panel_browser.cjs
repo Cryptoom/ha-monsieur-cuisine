@@ -16,11 +16,13 @@ for (const language of ["en", "de"]) {
         return route.fulfill({path:path.join(__dirname, "../custom_components/monsieur_cuisine/www", url.pathname),
           contentType:"text/javascript"});
       }
+      if (!url.pathname.startsWith("/mc-recipes")) return route.fulfill({contentType:"text/html",body:"<p>Overview</p>"});
       return route.fulfill({contentType:"text/html",body:'<mc-recipe-panel></mc-recipe-panel><script type="module" src="/recipes.js"></script>'});
     });
-    await page.goto("https://panel.test/");
+    const boot = async () => {
     await page.evaluate(() => customElements.whenDefined("mc-recipe-panel"));
     await page.evaluate(lang => {
+      history.back = history.go = () => { throw new Error("The panel must not rely on the browser history"); };
       const smart = id => ({id, name:id, sensor:"sensor." + id, kitchen:"sensor.cook_" + id, diagnostic:"binary_sensor.cloud_" + id});
       window.calls = [];
       window.panel = document.querySelector("mc-recipe-panel");
@@ -47,7 +49,43 @@ for (const language of ["en", "de"]) {
         }};
       panel.hass = ha;
     }, language);
+    };
     const el = id => page.locator("#" + id);
+    const at = () => new URL(page.url()).pathname;
+    const current = () => page.locator("[data-page][aria-current=page]").getAttribute("data-page");
+    const recipes = async () => {
+      await el("return").click();
+      assert.equal(page.url(), "https://panel.test/mc-recipes");
+      assert.equal(await current(), "title");
+      assert.equal(await el("return").isVisible(), false);
+      assert.equal(await el("find").isVisible(), true);
+      assert.equal(await el("groups").isVisible(), false);
+      assert.equal(await el("days").isVisible(), false);
+    };
+    // A direct visit and a reload of either sub-view, each reached from an unrelated page.
+    for (const view of ["shopping", "planner"]) {
+      await page.goto("https://panel.test/overview");
+      await page.goto("https://panel.test/mc-recipes/" + view);
+      await boot();
+      await el("account").selectOption("A");
+      assert.equal(await current(), view);
+      assert.equal(await el("find").isVisible(), false);
+      await page.reload();
+      await boot();
+      await el("account").selectOption("A");
+      assert.equal(at(), "/mc-recipes/" + view);
+      assert.equal(await current(), view);
+      await recipes();
+      assert.equal(await el("items").getByRole("button").count(), 2);
+      await page.goBack();
+      await page.locator(`[data-page=${view}][aria-current=page]`).waitFor();
+      assert.equal(at(), "/mc-recipes/" + view);
+      await page.goBack();
+      assert.equal(at(), "/overview");
+    }
+    await page.goto("https://panel.test/mc-recipes/unknown");
+    await boot();
+    assert.equal(page.url(), "https://panel.test/mc-recipes");
     assert.equal(await el("content").isVisible(), false);
     await el("account").selectOption("A");
     assert.equal(await el("items").locator("img").getAttribute("src"), "https://fixture.invalid/photo");
@@ -60,11 +98,22 @@ for (const language of ["en", "de"]) {
     await el("groups").getByText("540 g onions", {exact:false}).waitFor();
     await el("group").selectOption("recipes");
     await el("groups").getByText("Classic lángos").waitFor();
+    assert.equal(at(), "/mc-recipes/shopping");
     await page.locator("[data-page=planner]").click();
     await el("days").getByText(/Weekly soup/).waitFor();
-    await el("return").click();
+    assert.equal(at(), "/mc-recipes/planner");
+    await recipes();
+    assert.equal(await el("query").inputValue(), "soup");
+    assert.equal(await el("items").locator("[aria-pressed=true] strong").textContent(), "Soup");
+    // The browser's own Back button walks the visited views. The panel's Back leads to the recipes.
+    await page.goBack();
+    await el("days").getByText(/Weekly soup/).waitFor();
+    assert.equal(await current(), "planner");
+    await page.goBack();
+    await el("groups").getByText("Classic lángos").waitFor();
+    assert.equal(at(), "/mc-recipes/shopping");
     assert.equal(await el("group").inputValue(), "recipes");
-    await el("return").click();
+    await recipes();
     assert.equal(await el("query").inputValue(), "soup");
     assert.equal(await el("items").locator("[aria-pressed=true] strong").textContent(), "Soup");
     for (const width of [360,390,768,1280,1440]) {
