@@ -126,6 +126,12 @@ for (const language of ["en", "de"]) {
     assert.equal(at(), "/mc-recipes/planner");
     // Today's dish with picture, start time for 19:00 and its ingredients from the shopping list.
     assert.match(await el("today").textContent(), language === "de" ? /Start um 18:30/ : /Start at 6:30\sPM/);
+    // The ready-time choice shows the same clock format as the start time, in every browser.
+    const ready = el("today").locator("select");
+    assert.match(await ready.locator("option:checked").textContent(), language === "de" ? /^19:00$/ : /^7:00\sPM$/);
+    await ready.selectOption("20:00");
+    assert.match(await el("today").textContent(), language === "de" ? /Start um 19:30/ : /Start at 7:30\sPM/);
+    await ready.selectOption("19:00");
     assert.equal(await el("today").locator("img").getAttribute("src"), "https://fixture.invalid/soup");
     assert.match(await el("today").locator("summary").textContent(), /\(1\/1\)/);
     // Today's day card stays short; the large card above carries picture, buttons and ingredients.

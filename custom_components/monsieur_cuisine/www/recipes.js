@@ -226,7 +226,7 @@ class McRecipePanel extends HTMLElement {
           border:2px solid color-mix(in srgb,var(--primary-color,Highlight) 60%,var(--primary-text-color,CanvasText))}
         #today img{width:100%;height:auto;aspect-ratio:1560/945}
         #today h3{font-size:1.3rem;margin:4px 0} #today .time{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-        #today input[type=time]{width:auto;min-height:44px}
+        #today select{width:auto;min-height:44px}
         @media(min-width:700px){#today{grid-template-columns:minmax(0,26rem) minmax(0,1fr);align-items:start}}
         main:has(#content[data-view="planner"]){max-width:min(100%,112rem)}
         #days{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr))}
@@ -399,10 +399,11 @@ class McRecipePanel extends HTMLElement {
       if (this.planRequest === request && this.account?.id === account) days.textContent = this.t("planner_unavailable");
     }
   }
-  // The browser formats the time field itself, so the start time uses the browser's clock format too
-  // (the date beside it follows the HA language; HA's 12/24-hour setting cannot reach the native field).
+  // Start time and ready-time choice share one format: HA's 12/24-hour setting, else the HA language default.
   clock(hour, minute) {
-    return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(undefined, {hour:"numeric", minute:"2-digit"});
+    const format = this.ha.locale?.time_format;
+    const options = {hour:"numeric", minute:"2-digit", ...(format === "12" ? {hour12:true} : format === "24" ? {hour12:false} : {})};
+    return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(this.ha.language, options);
   }
   minutes(total) {
     const hours = Math.floor(total / 60), rest = total % 60;
@@ -432,8 +433,14 @@ class McRecipePanel extends HTMLElement {
       if (large) {
         let ready = "19:00";
         try { ready = localStorage.getItem("mc.readyAt") || ready; } catch {}
-        const input = document.createElement("input"), start = document.createElement("strong"), label = document.createElement("label");
-        input.type = "time"; input.value = ready; input.setAttribute("aria-label", this.t("readyAt"));
+        // Own choice instead of the native time field: its display follows the browser or OS, not HA.
+        const input = document.createElement("select"), start = document.createElement("strong"), label = document.createElement("label");
+        for (let at = 10 * 60; at < 24 * 60; at += 15) {
+          const value = String(Math.floor(at / 60)).padStart(2, "0") + ":" + String(at % 60).padStart(2, "0");
+          input.append(new Option(this.clock(Math.floor(at / 60), at % 60), value));
+        }
+        if (![...input.options].some(option => option.value === ready)) ready = "19:00";
+        input.value = ready; input.setAttribute("aria-label", this.t("readyAt"));
         label.append(this.t("readyAt") + " ", input);
         const update = () => {
           const [h, m] = (input.value || ready).split(":").map(Number);

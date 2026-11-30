@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.17
+
+- The ready time is chosen from a list in 15-minute steps that uses the same clock format as the start time (Home Assistant's 12/24-hour setting). The native time field showed the browser's or the operating system's format, which differed between Safari and Chrome.
+
 ## 0.9.16
 
 - Checked in Safari and Chrome, dark and light theme, at 390, 768 and 1280 px. Fixed: the "Today" label and the idle kitchen status were below 15 px (Home Assistant's root font is 14 px, so rem values shrink); main actions (Open on Smart, Save, Select for the Smart) now change colour on hover and keep their accent; day-card buttons use the full card width instead of wrapping; the start time uses the same clock format as the time field beside it; today's picture stays at the top next to a long ingredient list.
