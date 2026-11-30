@@ -34,6 +34,16 @@ class McApiError(Exception):
         self.status, self.code, self.message, self.data = status, code, message, data
 
 
+def rejection_note(body: Any, *credentials: Any) -> str:
+    """The vendor's short reason for a refused Smart request, without credentials."""
+    note = body.get("message") if isinstance(body, dict) else None
+    if not isinstance(note, str) or not note.strip():
+        return "Smart request rejected"
+    if any(isinstance(item, str) and item and item in note for item in credentials):
+        return "Smart request rejected"
+    return " ".join(note.split())[:120]
+
+
 class McAuthError(McApiError):
     """Anmeldung ungültig oder abgelaufen."""
 
@@ -155,12 +165,14 @@ class McClient:
                 except (ValueError, UnicodeError):
                     body = None
                 code = body.get("code") if isinstance(body, dict) else None
+                sent = json if isinstance(json, dict) else {}
+                note = rejection_note(body, command_token, sent.get("DeviceId"), sent.get("CompanionAppId"))
                 if not 200 <= resp.status < 300:
-                    raise McApiError(resp.status, code if type(code) is int else None, "Smart request rejected")
+                    raise McApiError(resp.status, code if type(code) is int else None, note)
                 if type(code) is not int:
                     raise ValueError("Unrecognized Smart response")
                 if code != 0:
-                    raise McApiError(resp.status, code, "Smart request rejected")
+                    raise McApiError(resp.status, code, note)
                 return body.get("data")
             body = await resp.json(content_type=None)
         if resp.status == 401 and retry_auth:

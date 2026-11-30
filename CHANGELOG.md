@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.3
+
+- An imported recipe keeps the step names of its source. When one named instruction becomes several steps, the name titles its single machine setting, otherwise its first part.
+- When the manufacturer's service declines a Smart connection or recipe request, the Home Assistant log records its short reason next to the HTTP status and code. Pairing credentials and device identifiers are withheld.
+
 ## 0.9.2
 
 - **Back** in the shopping list and the weekly planner opens the recipe search at `/mc-recipes` with the Recipes tab active. The query and the selected recipe stay in place.

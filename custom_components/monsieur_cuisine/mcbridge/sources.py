@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable
 
-from .models import MAX_RECIPE_DESCRIPTION, Ingredient, IngredientGroup, Recipe
+from .models import MAX_RECIPE_DESCRIPTION, MAX_TITLE, Ingredient, IngredientGroup, Recipe
 from .translator import map_ingredient, parse_ingredient_line, translate_step
 
 
@@ -33,21 +33,24 @@ def _servings(v: Any, language: str) -> tuple[int, str]:
     return int(m.group(1)), unit
 
 
-def _instruction_texts(v: Any) -> Iterable[str]:
+def _instructions(v: Any) -> Iterable[tuple[str, str]]:
+    """Yield each instruction as (the source's own step name or "", text)."""
     if isinstance(v, str):
         for line in re.split(r"\n+", v):
             if line.strip():
-                yield line.strip()
+                yield "", line.strip()
     elif isinstance(v, list):
         for item in v:
-            yield from _instruction_texts(item)
+            yield from _instructions(item)
     elif isinstance(v, dict):
         if v.get("@type") == "HowToSection":
-            yield from _instruction_texts(v.get("itemListElement"))
+            yield from _instructions(v.get("itemListElement"))
         else:
             t = v.get("text") or v.get("name")
             if t:
-                yield str(t)
+                name = v.get("name") if v.get("text") else ""
+                name = " ".join(name.split()) if isinstance(name, str) else ""
+                yield ("" if name == " ".join(str(t).split()) else name), str(t)
 
 
 def from_schema_org(data: dict[str, Any], *, language: str = "de-DE") -> Recipe:
@@ -67,7 +70,8 @@ def from_schema_org(data: dict[str, Any], *, language: str = "de-DE") -> Recipe:
         name="Ingredients" if english else "Zutaten",
         ingredients=[parse_ingredient_line(str(x), language=language) for x in data.get("recipeIngredient") or []],
     ))
-    instructions = list(_instruction_texts(data.get("recipeInstructions")))
+    named = list(_instructions(data.get("recipeInstructions")))
+    instructions = [text for _, text in named]
     names = [item.name for item in r.groups[0].ingredients if item.name.strip()]
     if not names or not instructions:
         r.warnings.append("Ingredients or instructions are missing." if english else "Zutaten oder Anleitungen fehlen.")
@@ -87,8 +91,14 @@ def from_schema_org(data: dict[str, Any], *, language: str = "de-DE") -> Recipe:
         if words(name) and not words(name) & step_words:
             r.warnings.append(("Check where this ingredient is used: " if english else
                                "Verwendung dieser Zutat prüfen: ") + name)
-    for text in instructions:
-        r.steps.extend(translate_step(text, r.warnings, language=language))
+    for name, text in named:
+        steps = translate_step(text, r.warnings, language=language)
+        if name and steps:
+            # The source named the whole instruction. When it was split, the name
+            # describes its only machine setting, otherwise its first part.
+            machine = [step for step in steps if step.setting]
+            (machine[0] if len(machine) == 1 else steps[0]).title = name[:MAX_TITLE]
+        r.steps.extend(steps)
     _nutrition(r, data.get("nutrition") or {})
     return r
 

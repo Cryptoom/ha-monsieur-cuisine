@@ -11,6 +11,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / "custom_components" / "monsieur_cuisine"))
 from mcbridge import recipe_requests
+from mcbridge.client import rejection_note
 from mcbridge.grpcstatus import DeviceStatus
 from mcbridge.smart import open_recipe_request, pairing_request, read_pairing_qr
 
@@ -161,3 +162,18 @@ def test_confirmed_connection_is_fresh_and_belongs_to_this_companion_and_smart()
         assert await pending == "connection_unconfirmed"
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("body, expected", [
+    ({"code": 80012, "message": "Invalid  request\nfor device"}, "Invalid request for device"),
+    ({"code": 80012, "message": "CONNECT is not possible now"}, "CONNECT is not possible now"),
+    ({"code": 80012, "message": "token fixture-device-token is invalid"}, "Smart request rejected"),
+    ({"code": 80012, "message": "unknown device fixture-smart"}, "Smart request rejected"),
+    ({"code": 80012, "message": {"nested": "fixture-device-token"}}, "Smart request rejected"),
+    ({"code": 80012, "message": "  "}, "Smart request rejected"),
+    ({"code": 80012}, "Smart request rejected"),
+    (None, "Smart request rejected"),
+    ({"code": 80012, "message": "x" * 500}, "x" * 120),
+])
+def test_refusal_reason_is_short_and_never_repeats_a_credential(body, expected):
+    assert rejection_note(body, "fixture-device-token", "fixture-smart", None) == expected

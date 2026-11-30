@@ -224,6 +224,7 @@ async def _open_recipe(hass: HomeAssistant, call: ServiceCall) -> ServiceRespons
             connect=lambda: client.connect_smart(device_id, pairing["token"]),
         )
     except McApiError as err:
+        _LOGGER.warning("The Smart connection request was declined: %s, %s", _service_reason(err), err.message)
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="connect_rejected",
                                  translation_placeholders={"reason": _service_reason(err)}) from None
     except (aiohttp.ClientError, TimeoutError, ValueError, UnicodeError):
@@ -239,6 +240,7 @@ async def _open_recipe(hass: HomeAssistant, call: ServiceCall) -> ServiceRespons
         await client.open_recipe(device_id, pairing["token"], rid, title)
     except McApiError as err:
         requests.update(device_id, "request_failed", request)
+        _LOGGER.warning("The Smart recipe request was declined: %s, %s", _service_reason(err), err.message)
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="open_rejected",
                                  translation_placeholders={"reason": _service_reason(err)}) from None
     except (aiohttp.ClientError, TimeoutError, ValueError, UnicodeError):

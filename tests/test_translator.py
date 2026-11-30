@@ -176,3 +176,32 @@ def test_review_flags_missing_halloumi_and_keeps_long_instruction():
                               "recipeInstructions":instruction}, language="en-US")
     assert any("halloumi" in w.lower() for w in recipe.warnings)
     assert "then serve." in recipe.steps[-1].description
+
+
+def test_source_step_names_title_the_machine_setting_or_the_first_part():
+    from mcbridge import from_schema_org
+    recipe = from_schema_org({"name": "Soup", "recipeYield": "2", "recipeIngredient": ["500 g potatoes"],
+        "recipeInstructions": [
+            {"@type": "HowToStep", "name": "Prepare the vegetables", "text": "Peel the potatoes."},
+            {"@type": "HowToStep", "name": "Chop the onion",
+             "text": "Chop the onion for 5 seconds/speed 5. Once the blade stops, scrape down the sides."},
+            {"@type": "HowToStep", "name": "Cook the potatoes",
+             "text": "Add the potatoes and stock. Cook the soup for 25 minutes/100 °C/speed 1/reverse."},
+            {"@type": "HowToStep", "name": "Blend twice",
+             "text": "Blend for 10 seconds/speed 5. Rest the soup. Blend for 20 seconds/speed 8."},
+            {"@type": "HowToStep", "name": "Check a potato",
+             "text": "If still firm, cook for another 3 to 5 minutes at 100 °C in reverse at the first speed setting."},
+            {"@type": "HowToStep", "name": "Serve with parsley.", "text": "Serve with parsley."},
+            {"@type": "HowToStep", "name": "N" * 120, "text": "Taste the soup."},
+            {"@type": "HowToStep", "name": "Only a name"},
+            "Ladle into bowls."]}, language="en-US")
+    assert [(step.title, bool(step.setting)) for step in recipe.steps] == [
+        ("Prepare the vegetables", False),
+        ("Chop the onion", True), ("Once the blade stops", False),
+        ("Add the potatoes and stock", False), ("Cook the potatoes", True),
+        ("Blend twice", True), ("Rest the soup", False), ("Blend", True),
+        ("Check a potato", False),
+        ("Serve with parsley", False),
+        ("N" * 80, False),
+        ("Only a name", False),
+        ("Ladle into bowls", False)]

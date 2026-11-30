@@ -119,6 +119,9 @@ Pass that ID to update the same draft. Updating a previously private recipe thro
 ## Translator limitations
 
 - Turbo is not applied yet (kept as text, with a warning).
+- The browning programme (**Roast** in the manufacturer editor) is not applied. A browning instruction stays a text step with its time and temperature. Select the programme on the Smart or add it in the manufacturer editor.
+- A conditional instruction such as “if still firm, cook another 3 to 5 minutes” stays a text step.
+- In English recipes only grams become a unit. Tablespoons, teaspoons and other units are appended in brackets to the ingredient name.
 - “Varoma” is applied as 120 °C – for steaming, pick the “Steam” program instead.
 - Half speeds (e.g. 4.5) are rounded up.
 - Units the Monsieur Cuisine editor doesn’t know (ml, packet, can …) are appended in brackets to the ingredient name.
