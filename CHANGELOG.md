@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.11
+
+- Recipe panel: one column with a compact kitchen status bar on top, no separate Back button, the tabs navigate. Recipe ids no longer appear on screen. Catalogue copies with the same title and duration are shown once ("2 versions"), titles containing the search words come first, the rest follows under "Similar recipes". Link import and recipe data sit under "Own recipe"; the phone takeover option appears with the selected recipe.
+- Shopping list: grouped by supermarket aisle, same-named ingredients add up to one line (4 tsp + 5 tsp salt = 9 tsp salt), staples such as salt, oil and dried herbs fold into "Probably at home", bought items into "Done".
+- Weekly planner: today's dish large with picture, start time for an adjustable ready time and ingredients from the shopping list; the week as day cards with empty days, and a summary of dishes, cooking time and items still to buy. "Select for the Smart" opens the dish on the recipe tab.
+- Favourites: the companion app route now carries the two headers the Android app 1.4.3 adds to every request (`Device-Type: android`, `AppMinorVersion: 10040315`). On 30 November 2026 this route answered HA with code 90002 "Invalid request header" without them.
+
 ## 0.9.10
 
 - Show Smart and website actions beside the selected recipe, clarify favourite loading errors and improve select field spacing.
