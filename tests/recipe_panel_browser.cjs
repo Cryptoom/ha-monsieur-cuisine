@@ -163,12 +163,15 @@ for (const language of ["en", "de"]) {
     assert.match(await ready.locator("option:checked").textContent(), language === "de" ? /^19:00$/ : /^7:00\sPM$/);
     await ready.selectOption("20:00");
     assert.match(await el("today").textContent(), language === "de" ? /Start um 19:30/ : /Start at 7:30\sPM/);
+    // The day card's start time follows the same choice.
+    assert.match(await el("days").locator(".day.today .start-time").textContent(), language === "de" ? /Start um 19:30/ : /Start at 7:30\sPM/);
     await ready.selectOption("19:00");
     assert.equal(await el("today").locator("img").getAttribute("src"), "https://fixture.invalid/soup");
     assert.match(await el("today").locator("summary").textContent(), /\(1\/1\)/);
     // Today's day card stays short; the large card above carries picture, buttons and ingredients.
     // Only the first dish of today is in the large card; a second dish keeps its own button.
-    assert.equal(await el("days").locator(".day.today img, .day.today details").count(), 0);
+    assert.equal(await el("days").locator(".day.today details").count(), 0);
+    assert.match(await el("days").locator(".day.today .start-time").textContent(), language === "de" ? /Start um 18:30/ : /Start at 6:30\sPM/);
     assert.equal(await el("days").locator(".day.today button").count(), 1);
     // Main actions answer a hover with a visible change.
     const pick = el("today").locator("button.pick"), before = await pick.evaluate(b => getComputedStyle(b).backgroundColor);

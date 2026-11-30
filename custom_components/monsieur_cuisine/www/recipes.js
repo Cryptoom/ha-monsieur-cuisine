@@ -225,12 +225,18 @@ class McRecipePanel extends HTMLElement {
         #today{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0 0 16px;padding:12px;border-radius:12px;
           border:2px solid color-mix(in srgb,var(--primary-color,Highlight) 60%,var(--primary-text-color,CanvasText))}
         #today img{width:100%;height:auto;aspect-ratio:1560/945}
-        #today h3{font-size:1.3rem;margin:4px 0} #today .time{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+        #today h3{font-size:1.3rem;margin:4px 0}
+        #today .ready{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:10px 0}
+        #today .ready label{display:flex;align-items:center;gap:8px;margin:0}
         #today select{width:auto;min-height:44px}
+        .day .start-time{margin-top:auto;padding:10px 12px;border-radius:8px;text-align:center;
+          background:color-mix(in srgb,var(--primary-color,Highlight) 18%,var(--card-background-color,Canvas))}
         @media(min-width:700px){#today{grid-template-columns:minmax(0,26rem) minmax(0,1fr);align-items:start}}
         main:has(#content[data-view="planner"]){max-width:min(100%,112rem)}
         #days{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr))}
         .day .links>*{flex:1 1 100%;justify-content:center;text-align:center}
+        .day>div{display:flex;flex-direction:column;flex:1;gap:4px}
+        .day .links{margin-top:auto}
         .day{padding:10px;border-radius:10px;border:1px solid color-mix(in srgb,var(--primary-text-color,CanvasText) 35%,transparent);display:flex;flex-direction:column;gap:6px}
         .day.today{border:2px solid color-mix(in srgb,var(--primary-color,Highlight) 60%,var(--primary-text-color,CanvasText))}
         .day.past{opacity:.6} .day.empty{border-style:dashed}
@@ -406,6 +412,17 @@ class McRecipePanel extends HTMLElement {
       if (this.planRequest === request && this.account?.id === account) days.textContent = this.t("planner_unavailable");
     }
   }
+  // Ready time from the list's choice (15-minute steps), 19:00 by default.
+  readyAt() {
+    let ready = "19:00";
+    try { ready = localStorage.getItem("mc.readyAt") || ready; } catch {}
+    return /^(1\d|2[0-3]):(00|15|30|45)$/.test(ready) ? ready : "19:00";
+  }
+  startText(duration) {
+    const [h, m] = this.readyAt().split(":").map(Number);
+    const at = ((h * 60 + m - duration) % 1440 + 1440) % 1440;
+    return this.t("startAt") + " " + this.clock(Math.floor(at / 60), at % 60);
+  }
   // Start time and ready-time choice share one format: HA's 12/24-hour setting, else the HA language default.
   clock(hour, minute) {
     const format = this.ha.locale?.time_format;
@@ -419,7 +436,7 @@ class McRecipePanel extends HTMLElement {
   // One planned dish: picture, title, time, links and its ingredients from the shopping list.
   dish(recipe, ingredients, large, compact = false) {
     const parts = [];
-    if (!compact && recipe.image?.startsWith("https://")) {
+    if (recipe.image?.startsWith("https://")) {
       const img = document.createElement("img");
       img.loading = "lazy"; img.alt = ""; img.referrerPolicy = "no-referrer"; img.src = recipe.image;
       parts.push(img);
@@ -434,31 +451,38 @@ class McRecipePanel extends HTMLElement {
     }
     body.append(title);
     if (recipe.duration) {
-      const time = document.createElement(large ? "div" : "small");
+      const time = document.createElement("small");
       time.className = "time";
       time.textContent = this.minutes(Number(recipe.duration));
+      body.append(time);
       if (large) {
-        let ready = "19:00";
-        try { ready = localStorage.getItem("mc.readyAt") || ready; } catch {}
+        // Ready time and start time on one line: the choice beside its label, the start time beside it.
         // Own choice instead of the native time field: its display follows the browser or OS, not HA.
-        const input = document.createElement("select"), start = document.createElement("strong"), label = document.createElement("label");
+        const row = document.createElement("div"), label = document.createElement("label");
+        const input = document.createElement("select"), start = document.createElement("strong");
+        row.className = "ready"; start.className = "start-time";
         for (let at = 10 * 60; at < 24 * 60; at += 15) {
           const value = String(Math.floor(at / 60)).padStart(2, "0") + ":" + String(at % 60).padStart(2, "0");
           input.append(new Option(this.clock(Math.floor(at / 60), at % 60), value));
         }
-        if (![...input.options].some(option => option.value === ready)) ready = "19:00";
-        input.value = ready; input.setAttribute("aria-label", this.t("readyAt"));
-        label.append(this.t("readyAt") + " ", input);
-        const update = () => {
-          const [h, m] = (input.value || ready).split(":").map(Number);
-          const at = ((h * 60 + m - Number(recipe.duration)) % 1440 + 1440) % 1440;
-          start.textContent = this.t("startAt") + " " + this.clock(Math.floor(at / 60), at % 60);
+        input.value = this.readyAt();
+        label.append(this.t("readyAt"), input);
+        start.dataset.duration = recipe.duration;
+        input.onchange = () => {
+          try { localStorage.setItem("mc.readyAt", input.value); } catch {}
+          this.shadowRoot.querySelectorAll(".start-time").forEach(el => { el.textContent = this.startText(Number(el.dataset.duration)); });
         };
-        input.onchange = () => { try { localStorage.setItem("mc.readyAt", input.value); } catch {} update(); };
-        update();
-        time.append(" · ", start, label);
+        start.textContent = this.startText(Number(recipe.duration));
+        row.append(label, start);
+        body.append(row);
+      } else if (compact) {
+        // Today's day card: the actions are in the large card above, so it shows when to start.
+        const start = document.createElement("strong");
+        start.className = "start-time";
+        start.dataset.duration = recipe.duration;
+        start.textContent = this.startText(Number(recipe.duration));
+        body.append(start);
       }
-      body.append(time);
     }
     const links = document.createElement("div");
     links.className = "links";

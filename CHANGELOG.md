@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.21
+
+- Today's dish: the duration sits under the title, the ready-time choice stands beside its label with the start time next to it. Today's day card shows picture, title and time like the others and, in place of the buttons, when to start. Buttons of all day cards line up at the bottom.
+
 ## 0.9.20
 
 - Recipe links reach only public websites: addresses in the home network are refused, also after a redirect (at most three, each checked) and in the connection's own name resolution. Recipe pages are parsed outside Home Assistant's event loop and limited to 300 ingredients and 300 steps; unreadable recipe data and an incomplete private save give a clear message instead of an error trace.
