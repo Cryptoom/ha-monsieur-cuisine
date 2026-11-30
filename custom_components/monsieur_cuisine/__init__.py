@@ -4,6 +4,7 @@ Inoffizielle Integration, keine Verbindung zu Lidl, SilverCrest oder Tecpal.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 
@@ -107,8 +108,6 @@ async def _copy_shopping(hass: HomeAssistant, call: ServiceCall) -> ServiceRespo
     """Copy the open shopping lines into another to-do list without duplicating them."""
     from homeassistant.auth.permissions.const import POLICY_READ
     from homeassistant.components.todo import TodoListEntityFeature
-    from .mcbridge.account import shopping_groups
-    from .mcbridge.shopping_copy import plan_copy
 
     entry, account = _loaded_account(hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
     target = call.data["target"]
@@ -126,6 +125,16 @@ async def _copy_shopping(hass: HomeAssistant, call: ServiceCall) -> ServiceRespo
               | TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM)
     if (state.attributes.get("supported_features", 0) & needed) != needed:
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="copy_target_unsupported")
+    # One copy per target list at a time: two parallel runs would both see an item as missing.
+    locks = hass.data.setdefault(f"{DOMAIN}_copy_locks", {})
+    async with locks.setdefault(target, asyncio.Lock()):
+        return await _copy_shopping_locked(hass, call, entry, account, target)
+
+
+async def _copy_shopping_locked(hass, call, entry, account, target) -> ServiceResponse:
+    from .mcbridge.account import shopping_groups
+    from .mcbridge.shopping_copy import plan_copy
+
     shopping = (account["account"].data or {}).get("shopping")
     if shopping is None:
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="shopping_unavailable")

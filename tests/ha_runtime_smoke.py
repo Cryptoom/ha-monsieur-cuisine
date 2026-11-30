@@ -632,7 +632,9 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         items, calls = [], []
 
         async def get_items(call):
-            return {"todo.household": {"items": [dict(item) for item in items]}}
+            snapshot = [dict(item) for item in items]
+            await asyncio.sleep(0.01)  # let a parallel copy read the same state if nothing serializes them
+            return {"todo.household": {"items": snapshot}}
 
         async def add_item(call):
             calls.append(("add", call.data["item"]))
@@ -650,8 +652,12 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         data = {"target": "todo.household"}
         preview = await service(DOMAIN, "copy_shopping_list", {**data, "dry_run": True}, blocking=True, return_response=True)
         self.assertEqual((preview["added"], calls), (1, []))
-        first = await service(DOMAIN, "copy_shopping_list", data, blocking=True, return_response=True)
-        self.assertEqual((first["added"], first["unchanged"]), (1, 0))
+        # Two copies at the same time (panel and an automation) add the item once.
+        first, twin = await asyncio.gather(*(service(DOMAIN, "copy_shopping_list", data, blocking=True, return_response=True)
+                                             for _ in range(2)))
+        self.assertEqual(sorted([first["added"], twin["added"]]), [0, 1])
+        if not first["added"]:
+            first = twin
         self.assertEqual(calls, [("add", "½ cup peas")])
         self.assertIn(f"monsieur-cuisine:{self.entry.entry_id}:peas", items[0]["description"])
         again = await service(DOMAIN, "copy_shopping_list", data, blocking=True, return_response=True)
