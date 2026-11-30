@@ -228,3 +228,16 @@ def test_a_refused_jwt_refresh_is_the_client_auth_error_that_triggers_reauth(mon
     with pytest.raises(module.McAuthError) as refused:
         asyncio.run(holder._refresh())
     assert refused.value.status == 401
+
+
+def test_an_outage_during_jwt_refresh_is_not_a_reauthentication(monkeypatch):
+    from mcbridge import auth, client as module
+
+    async def outage(session, jwt):
+        raise auth.McAuthError("JWT refresh failed: HTTP 503, code None", 503)
+
+    monkeypatch.setattr(auth, "refresh_jwt", outage)
+    holder = module.JwtAuth(None, "old-token", "app-id")
+    with pytest.raises(module.McApiError) as failed:
+        asyncio.run(holder._refresh())
+    assert not isinstance(failed.value, module.McAuthError) and failed.value.status == 503

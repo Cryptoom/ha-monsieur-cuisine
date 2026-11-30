@@ -34,7 +34,9 @@ KEY_ID = "351756051523999"
 
 
 class McAuthError(Exception):
-    pass
+    def __init__(self, message: str = "", status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass
@@ -158,7 +160,7 @@ async def refresh_jwt(session: aiohttp.ClientSession, jwt: str) -> str:
     new = body.get("jwt") or (body.get("data") or {}).get("jwt")
     if resp.status != 200 or not new:
         code = body.get("code") if isinstance(body, dict) else None
-        raise McAuthError(f"JWT refresh failed: HTTP {resp.status}, code {code}")
+        raise McAuthError(f"JWT refresh failed: HTTP {resp.status}, code {code}", resp.status)
     return new
 
 

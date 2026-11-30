@@ -123,8 +123,11 @@ class JwtAuth:
         try:
             new = await refresh_jwt(self._session, self.jwt)
         except RefreshError as err:
-            # The coordinator turns this client error into a reauthentication request.
-            raise McAuthError(401, None, str(err)) from err
+            # A refused session (400/401/403) asks for reauthentication; an outage stays a temporary error.
+            status = getattr(err, "status", None)
+            if status in (None, 400, 401, 403):
+                raise McAuthError(status or 401, None, str(err)) from err
+            raise McApiError(status, None, str(err)) from err
         self.jwt = new
         self.access_token = new
         if self._on_refresh:

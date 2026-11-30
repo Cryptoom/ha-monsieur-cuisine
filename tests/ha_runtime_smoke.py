@@ -69,7 +69,7 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         async def handle(request):
             self.requests.append((request.method, request.path, request.headers.get("Accept-Language")))
             if request.path == "/hop":
-                raise web.HTTPFound("/secret")
+                raise web.HTTPFound("http://10.0.0.1/secret")
             if request.path == "/soup":
                 recipe = {"@type": "Recipe", "name": self.page_recipe_title, "recipeInstructions": "Mix for 30 seconds on speed 5."}
                 return web.Response(text='<script type="application/ld+json">' + json.dumps(recipe) + '</script>',
@@ -169,15 +169,11 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.server = await self.enterAsyncContext(TestServer(app))
         self.session = await self.enterAsyncContext(ClientSession())
         self.enterContext(patch.object(client_module, "API_BASE", str(self.server.make_url("")).rstrip("/")))
-        # The fixture web server runs on loopback; the public-address check is tested on its own below.
-        import custom_components.monsieur_cuisine as integration
-        self.public_address = integration._public_address
-
-        async def only_fixture_paths(hass, url):
-            if "/secret" in url:
-                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="recipe_page_not_public")
-
-        self.enterContext(patch.object(integration, "_public_address", only_fixture_paths))
+        # The fixture web server runs on loopback: allow exactly that address, judge all others for real.
+        from custom_components.monsieur_cuisine import recipe_fetch
+        self.address_allowed = recipe_fetch.address_allowed
+        self.enterContext(patch.object(recipe_fetch, "address_allowed",
+                                       lambda host: host == "127.0.0.1" or self.address_allowed(host)))
         self.enterContext(patch.object(client_module, "MIN_INTERVAL_S", 0))
         prefix = "custom_components.monsieur_cuisine"
         self.enterContext(patch(prefix + ".async_get_clientsession", return_value=self.session))
@@ -682,11 +678,23 @@ class CyprusAccount(IsolatedAsyncioTestCase):
         self.assertEqual(own.exception.translation_key, "copy_target_unsupported")
 
     async def test_recipe_links_reach_only_public_addresses(self):
-        for url in ("http://127.0.0.1:8123/x", "http://192.168.1.10/recipe", "http://169.254.169.254/latest",
-                    "http://[::1]/x", "ftp://example.com/x"):
+        from custom_components.monsieur_cuisine.recipe_fetch import check_public
+        for host in ("127.0.0.1", "192.168.1.10", "10.0.0.1", "169.254.169.254", "100.64.0.1", "::1", "::ffff:127.0.0.1",
+                     "64:ff9b::7f00:1", "fec0::1", "224.0.0.1", "0.0.0.0", "not-an-address"):
+            self.assertFalse(self.address_allowed(host), host)
+        self.assertTrue(self.address_allowed("8.8.8.8"))
+        for url in ("http://192.168.1.10/recipe", "ftp://example.com/x", "http://exa mple.com/x"):
             with self.assertRaises(HomeAssistantError, msg=url):
-                await self.public_address(self.hass, url)
-        await self.public_address(self.hass, "https://8.8.8.8/recipe")
+                await check_public(self.hass, url)
+        await check_public(self.hass, "https://8.8.8.8/recipe")
+        # The connection's own name resolution keeps public addresses only (no rebinding to a local one).
+        from custom_components.monsieur_cuisine.recipe_fetch import PublicResolver
+        resolver = PublicResolver()
+        resolver._inner = Mock(resolve=AsyncMock(return_value=[{"host": "10.0.0.1"}, {"host": "8.8.8.8"}]))
+        self.assertEqual(await resolver.resolve("recipes.example"), [{"host": "8.8.8.8"}])
+        resolver._inner.resolve.return_value = [{"host": "192.168.1.2"}]
+        with self.assertRaises(OSError):
+            await resolver.resolve("recipes.example")
         # A redirect is checked again before it is followed.
         with self.assertRaises(HomeAssistantError) as hop:
             await self.hass.services.async_call(DOMAIN, SERVICE_SEND_RECIPE, {

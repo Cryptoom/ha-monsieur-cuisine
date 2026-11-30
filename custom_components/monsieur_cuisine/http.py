@@ -171,7 +171,8 @@ class McCallbackView(HomeAssistantView):
             expected_token, language = pending
         else:
             expected_token, language = pending, browser_language
-        if not isinstance(expected_token, str) or not hmac.compare_digest(expected_token, token or ""):
+        if not isinstance(expected_token, str) or not hmac.compare_digest(
+                expected_token.encode(), str(token or "").encode()):
             return _page(browser_language, "expired")
         if not code:
             return _page(language, "missing")
