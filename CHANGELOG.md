@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.10
+
+- Show Smart and website actions beside the selected recipe, clarify favourite loading errors and improve select field spacing.
+
 ## 0.9.9
 
 - Show photo scanning progress separately from the pending Smart pairing response.
