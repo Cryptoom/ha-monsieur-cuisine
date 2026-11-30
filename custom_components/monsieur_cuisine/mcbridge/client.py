@@ -224,8 +224,8 @@ class McClient:
         rows = []
         page = 1
         while True:
-            data = await self._request("GET", f"api/v2/bookmarks/details/page/{page}/size/50")
-            batch = data.get("recipes", data.get("bookmarks"))
+            data = await self._request("GET", f"api/v2/bookmarks/recipe/details/page/{page}/size/50")
+            batch = data.get("bookmarks") if isinstance(data, dict) else None
             if not isinstance(batch, list):
                 raise ValueError("Unknown bookmarks format")
             rows.extend(r.get("recipe", r) for r in batch)

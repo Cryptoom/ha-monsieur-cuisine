@@ -101,6 +101,11 @@ class CyprusAccount(IsolatedAsyncioTestCase):
                     if execution.get("command") != 2 or not isinstance(execution.get("data"), str):
                         return web.json_response({"code": 422}, status=400)
                     data = "OK"
+            elif request.path == "/api/v2/bookmarks/recipe/details/page/1/size/50":
+                data = {"bookmarks":[{"recipe":{"id":17,"name":"Green soup"}}], "totalPage":1}
+            elif request.path == "/api/v1/recipes/search/page/1/size/30":
+                data = {"recipes":[{"id":17,"source":"member","name":"Green soup"},
+                                   {"id":88,"source":"official","name":"Pea soup"}], "totalPage":1}
             elif request.path == "/api/v2/recipes/17":
                 data = {"recipe": {"id": 17, "name": "Fixture recipe"}}
             elif request.path == "/api/v2/recipes/18":
@@ -438,6 +443,11 @@ class CyprusAccount(IsolatedAsyncioTestCase):
             self.assertEqual(first["items"][0]["duration"], 25)
         finally:
             shopping["shoppingListRecipes"] = [original]
+        full = await command("search", query="soup", include_catalog=True)
+        self.assertFalse(full["incomplete"])
+        green, pea = full["items"]
+        self.assertEqual((green["favorite"], green["catalog_source"]), (True, "community"))
+        self.assertEqual((pea["favorite"], pea["source"]), (False, "official"))
         groups = await command("shopping")
         self.assertEqual(groups["recipes"][0]["name"], "Classic lángos")
         url = str(self.server.make_url("/soup"))

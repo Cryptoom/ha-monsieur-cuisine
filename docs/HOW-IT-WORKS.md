@@ -145,3 +145,13 @@ Start cooking from the appliance after opening a recipe. Opening the recipe, sta
 The Android companion APK 1.4.3 contains separate catalogue search, bookmark detail, account recipe and planner routes. APK strings identify candidate endpoints. A read of the public catalogue for the same query `langos` returned 21 results for en-US, 31 for de-DE and 12 for ro-RO on 30 November 2026. The Romanian result was “Langoși clasici”. Catalogue results alone cannot establish how an individual Romanian account stores its shopping list or plans.
 
 For a read-only comparison in an installed account, an administrator can call the integration WebSocket command `monsieur_cuisine/recipes` with `action: language_check` and the config entry ID in `account`. This requests counts for the same account and local 30-day date range using three different Accept-Language headers. Login and configured region stay the same. A successful Romanian catalogue query does not certify Romanian sign-in. See [upstream report 4](https://github.com/MrVain74/ha-monsieur-cuisine/issues/4).
+
+**Authenticated comparison on a Cyprus account (30 November 2026).** With the account, login country and 30-day planner window held constant, changing the data request language produced these counts:
+
+| Accept-Language | Own recipes | Planner entries | Recipes on shopping list |
+|---|---:|---:|---:|
+| en-US | 1 | 6 | 8 |
+| de-DE | 0 | 0 | 0 |
+| ro-RO | 0 | 0 | 0 |
+
+The comparison is read-only. It shows a language-dependent server response for these account records. The Romanian reporter can repeat the comparison with their own populated account and a date range containing a known plan. It remains unknown which locale holds their data. A recipe import failure selecting an unrelated boolean from the integration's state has a separate cause.

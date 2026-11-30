@@ -27,7 +27,7 @@
 
 Open **Monsieur Cuisine** in the Home Assistant sidebar. Choose your account and Smart if prompted, search your own recipes by title, and select the recipe with its cover. Tap **Open on Smart**, then **Open** on the appliance. The panel shows the confirmation status. If a phone is the active controller, the connection checkbox lets you explicitly switch to HA.
 
-To import a web recipe, paste its link, review the preview and choose **Save as draft**. Finish the draft with a cover in the manufacturer editor to make it private.
+To import a web recipe, paste its link, review the preview and choose **Save as draft**. For a new private recipe, review its ingredients and instructions, choose a cover photo and select **Save privately with image**. The manufacturer editor can finish existing drafts.
 
 ## Screenshots
 
@@ -54,7 +54,7 @@ To import a web recipe, paste its link, review the preview and choose **Save as 
 | **Live cooking status** (cooking state, mode, target temperature, speed, remaining time, recipe & step, preheating, scale) | ✅ via the cloud (gRPC push), decoded – for the MC Smart |
 | **Recipe navigation** | Search your recipes, shopping list and weekly planner by title. Select a result to see its source and available serving or time information. Back returns to your selection. |
 | **Shopping list** as a to-do list, **weekly planner** as a calendar | ✅ read-only (ticking/adding still to come) |
-| **Finish a personal recipe with a picture** | Add the picture to the draft and save it privately on the Monsieur Cuisine website. Image upload from Home Assistant is pending. |
+| **Finish a personal recipe with a picture** | New private recipes accept an original photo and landscape crop in the panel. The manufacturer editor remains available for existing drafts. |
 
 ## Entities
 
